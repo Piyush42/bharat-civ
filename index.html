@@ -1,4 +1,5 @@
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bharat Civ</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -315,7 +316,7 @@ function metricRange(k) {
 function computeLens() {
   if (lens === "terrain") {
     hexFill = HX.map(h => shade(TER_INFO[h.t][1], 0.92 + 0.16 * ((h.q * 7 + h.r * 13) % 5) / 5));
-    legendHTML = `<div class="t">TERRAIN</div><div class="sw">${Object.entries(TER_INFO).map(([k, [n, c]]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div><div class="src">From real elevation (Copernicus DEM via Open-Meteo) plus biome rules.</div>`;
+    legendHTML = `<div class="t">TERRAIN</div><div class="sw">${Object.entries(TER_INFO).map(([k, [n, c]]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div><div class="src">From real elevation (SRTM 90 m via OpenTopoData; Copernicus DEM via Open-Meteo for part of the grid) plus biome rules.</div>`;
   } else if (lens === "elev") {
     const EL = ["#1f6f4a", "#6fa35a", "#d9cf7a", "#b98a52", "#8a6a55", "#d8d8d8", "#ffffff"];
     hexFill = HX.map(h => lerpRamp(EL, Math.log1p(Math.max(0, h.elev)) / Math.log1p(6500)));
