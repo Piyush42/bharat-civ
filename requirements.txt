@@ -1,0 +1,6 @@
+shapely
+pandas
+lxml
+html5lib
+beautifulsoup4
+pyshp

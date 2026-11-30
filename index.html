@@ -1,0 +1,783 @@
+<meta charset="utf-8">
+<title>Bharat Civ</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: full-screen hex map; brass-trimmed HUD floats on top (yields bar, lens rail, side panel, advisor bar). Single deliberate dark "game" look. */
+:root {
+  --sea: #0b2633; --sea-2: #113747; --panel: rgba(12, 27, 36, .94); --panel-solid: #0f212c;
+  --brass: #caa553; --brass-dim: #8a7340; --ink: #f1e9d4; --muted: #a3b4b6; --line: rgba(202, 165, 83, .35);
+  --saffron: #ec9a3c; --good: #6fbf73; --bad: #e0705e; --science: #5fa8e8; --culture: #c88be0;
+  --display: "Cinzel", "Trajan Pro", Georgia, serif; --body: "Alegreya Sans", "Gill Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { background: var(--sea); color: var(--ink); font-family: var(--body); font-size: 15px; overflow: hidden; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--panel-solid); }
+#app { position: fixed; inset: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0; }
+canvas#map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; display: block; }
+canvas#map.drag { cursor: grabbing; }
+button { font: inherit; color: inherit; }
+button:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--saffron); outline-offset: 2px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* top yields bar */
+#top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  padding-block: 7px; padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px));
+  background: linear-gradient(180deg, #0f212c, rgba(15, 33, 44, .92)); border-bottom: 1px solid var(--brass-dim); z-index: 5; }
+#top .brand { font-family: var(--display); letter-spacing: .08em; font-size: 17px; color: var(--brass); white-space: nowrap; }
+.yield { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 14px; }
+.yield .ic { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #10202b; flex: none; }
+.yield b { font-family: var(--mono); font-weight: 500; }
+.yield small { color: var(--muted); }
+#top .turn { margin-left: auto; font-family: var(--display); font-size: 13px; letter-spacing: .06em; color: var(--muted); white-space: nowrap; }
+#top .turn strong { color: var(--ink); }
+
+/* lens rail */
+#lenses { position: absolute; left: max(10px, env(safe-area-inset-left, 0px)); top: 62px; display: flex; flex-direction: column; gap: 3px; z-index: 4;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; max-height: calc(100% - 340px); overflow: auto; }
+#lenses h3 { font-family: var(--display); font-size: 11px; letter-spacing: .14em; color: var(--brass); margin: 2px 4px 4px; }
+.lens { text-align: left; background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.lens:hover { color: var(--ink); background: rgba(255, 255, 255, .04); }
+.lens[aria-pressed="true"] { color: var(--ink); border-color: var(--brass-dim); background: rgba(202, 165, 83, .12); }
+
+/* legend */
+#legend { position: absolute; left: max(10px, env(safe-area-inset-left, 0px)); bottom: 64px; z-index: 4; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px 10px; max-width: 260px; font-size: 12.5px; }
+#legend .t { font-family: var(--display); font-size: 11px; letter-spacing: .1em; color: var(--brass); margin-bottom: 4px; }
+#legend .bar { height: 10px; border-radius: 2px; margin: 4px 0 2px; }
+#legend .ends { display: flex; justify-content: space-between; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+#legend .sw { display: grid; grid-template-columns: repeat(2, auto); gap: 2px 10px; }
+#legend .sw span { display: flex; align-items: center; gap: 5px; color: var(--muted); }
+#legend .sw i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+#legend .src { color: var(--muted); font-size: 11px; margin-top: 4px; }
+
+/* side panel */
+#panel { position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); top: 62px; bottom: 64px; width: 360px; z-index: 4;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: auto; overscroll-behavior: contain; }
+#panel .inner { padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+.eyebrow { font-family: var(--display); font-size: 11px; letter-spacing: .16em; color: var(--brass); }
+h2 { font-family: var(--display); font-size: 22px; margin: 0; line-height: 1.15; text-wrap: balance; letter-spacing: .02em; }
+h4 { font-family: var(--display); font-size: 12px; letter-spacing: .12em; color: var(--brass); margin: 0 0 6px; font-weight: 600; }
+p { margin: 0; line-height: 1.45; }
+.muted { color: var(--muted); }
+.close { position: sticky; top: 0; float: right; background: var(--panel-solid); border: 1px solid var(--line); border-radius: 4px; width: 28px; height: 28px; cursor: pointer; color: var(--muted); }
+.big { font-family: var(--display); font-weight: 700; font-size: 44px; line-height: 1; color: var(--saffron); }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; font-size: 14px; }
+.kv dt { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.kv dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.yi { width: 14px; height: 14px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 9px; font-weight: 700; color: #10202b; flex: none; }
+.bars { display: flex; flex-direction: column; gap: 6px; }
+.brow { display: grid; grid-template-columns: minmax(0, 1fr) 120px 44px; align-items: center; gap: 8px; font-size: 13px; }
+.brow .track { position: relative; height: 9px; background: rgba(255, 255, 255, .06); border-radius: 2px; }
+.brow .track .zero { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--muted); }
+.brow .track .fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.brow .v { font-family: var(--mono); text-align: right; font-size: 12.5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px 3px 4px; font-size: 13px; background: rgba(255, 255, 255, .03); }
+.chip .g { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #10202b; }
+.list { display: flex; flex-direction: column; gap: 2px; }
+.li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 4px; cursor: pointer; background: none; border: 0; text-align: left; width: 100%; font-size: 14px; }
+.li:hover { background: rgba(202, 165, 83, .1); }
+.li .s { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+.banner { border: 1px solid var(--brass-dim); border-radius: 6px; padding: 12px; background: linear-gradient(160deg, rgba(236, 154, 60, .14), rgba(0, 0, 0, 0)); display: flex; flex-direction: column; gap: 6px; }
+.banner .pop { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 50%; background: var(--saffron); color: #10202b; font-family: var(--mono); font-weight: 500; font-size: 13px; padding: 0 4px; }
+.cite { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.cite a { color: var(--brass); }
+.note-box { border-left: 2px solid var(--saffron); padding: 4px 0 4px 10px; font-size: 14px; }
+
+/* advisor bar */
+#advisors { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; gap: 6px; align-items: center; overflow-x: auto;
+  padding-block: 8px; padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px));
+  background: linear-gradient(0deg, #0f212c, rgba(15, 33, 44, .92)); border-top: 1px solid var(--brass-dim); }
+#advisors .lbl { font-family: var(--display); font-size: 11px; letter-spacing: .14em; color: var(--brass); margin-right: 4px; white-space: nowrap; }
+.adv { display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); border-radius: 999px; padding: 4px 12px 4px 4px; cursor: pointer; white-space: nowrap; font-size: 14px; }
+.adv .g { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-size: 13px; font-weight: 700; color: #10202b; }
+.adv[aria-pressed="true"], .adv:hover { border-color: var(--brass); background: rgba(202, 165, 83, .14); }
+#hint { margin-left: auto; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+
+/* explorer overlay */
+#explorer { position: absolute; inset: 62px 380px 64px 222px; z-index: 6; background: var(--panel-solid); border: 1px solid var(--brass-dim); border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; }
+#explorer header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+#explorer header h2 { font-size: 18px; }
+#explorer header .close { margin-left: auto; }
+#explorer select { background: var(--sea-2); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: inherit; font-size: 13px; }
+#explorer .body { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 0; min-height: 0; flex: 1; }
+#explorer .tbl { overflow: auto; border-right: 1px solid var(--line); min-width: 0; }
+#explorer table { border-collapse: collapse; width: 100%; font-size: 13px; }
+#explorer th { position: sticky; top: 0; background: var(--panel-solid); text-align: right; padding: 6px 8px; font-weight: 500; color: var(--brass); cursor: pointer; white-space: nowrap; border-bottom: 1px solid var(--line); }
+#explorer th:first-child, #explorer td:first-child { text-align: left; }
+#explorer td { padding: 4px 8px; text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; border-bottom: 1px solid rgba(255, 255, 255, .04); white-space: nowrap; }
+#explorer td:first-child { font-family: var(--body); }
+#explorer tr:hover td, #explorer tr.sel td { background: rgba(202, 165, 83, .12); cursor: pointer; }
+#explorer .plot { min-width: 0; padding: 8px; display: flex; flex-direction: column; }
+#explorer svg { width: 100%; flex: 1; min-height: 240px; }
+#explorer .r { color: var(--muted); font-size: 12.5px; padding: 0 6px 4px; }
+
+#tip { position: absolute; pointer-events: none; z-index: 8; background: var(--panel-solid); border: 1px solid var(--brass-dim); border-radius: 4px; padding: 5px 8px; font-size: 13px; max-width: 240px; }
+#loading { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); color: var(--brass); letter-spacing: .1em; }
+
+@media (max-width: 900px) {
+  #top { gap: 10px 14px; }
+  #top .turn { margin-left: 0; }
+  .yield.opt { display: none; }
+  #lenses { flex-direction: row; top: auto; bottom: 58px; left: 0; right: 0; max-height: none; border-radius: 0; border-left: 0; border-right: 0; overflow-x: auto;
+    padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
+  #lenses h3 { display: none; }
+  #legend { display: none; }
+  .yield small { display: none; }
+  #panel .inner > * { min-width: 0; overflow-wrap: anywhere; }
+  #panel.min { overflow: hidden; }
+  #panel.min .inner > :not(:first-child) { display: none; }
+  #panel h2 { font-size: 19px; }
+  #panel { left: max(8px, env(safe-area-inset-left, 0px)); right: max(8px, env(safe-area-inset-right, 0px)); width: auto; top: auto; bottom: 104px; max-height: 44%; }
+  #panel.min { max-height: 64px; }
+  #explorer { inset: 54px 0 58px 0; border-radius: 0; }
+  #explorer .body { grid-template-columns: 1fr; grid-template-rows: auto auto; overflow: auto; }
+  #explorer .tbl { border-right: 0; max-height: 50vh; }
+  #hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div id="app">
+  <canvas id="map" aria-label="Hex map of India"></canvas>
+  <div id="loading">Surveying the subcontinent…</div>
+
+  <div id="top">
+    <span class="brand">BHARAT CIV</span>
+    <span class="yield" title="Nominal GDP, Q2 FY27 (Jul–Sep 2026)"><span class="ic" style="background:var(--brass)">₹</span><b id="y-gold">—</b><small>lakh cr / qtr</small></span>
+    <span class="yield" title="Real GDP growth, year on year"><span class="ic" style="background:var(--good)">▲</span><b id="y-growth">—</b><small>real growth</small></span>
+    <span class="yield opt" title="Manufacturing GVA growth"><span class="ic" style="background:var(--saffron)">⚙</span><b id="y-prod">—</b><small>production</small></span>
+    <span class="yield opt" title="Agriculture GVA growth"><span class="ic" style="background:#9ccc65">❦</span><b id="y-food">—</b><small>food</small></span>
+    <span class="yield opt" title="Sum of 2024 state population estimates"><span class="ic" style="background:#e8d9b0">☺</span><b id="y-pop">—</b><small>citizens</small></span>
+    <span class="turn">TURN <strong>Q2 FY27</strong> · JUL–SEP 2026</span>
+  </div>
+
+  <nav id="lenses" aria-label="Map lenses"><h3>LENSES</h3></nav>
+  <div id="legend"></div>
+  <aside id="panel"><div class="inner" id="panel-inner"></div></aside>
+
+  <section id="explorer" hidden>
+    <header>
+      <h2>Explorer</h2>
+      <select id="ex-mode" aria-label="Rows"><option value="d">640 districts</option><option value="s">36 provinces</option></select>
+      <input id="ex-q" type="search" placeholder="Find a district or state" aria-label="Find" style="background:var(--sea-2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:4px 8px;font:inherit;font-size:13px;width:180px">
+      <label class="muted">X <select id="ex-x"></select></label>
+      <label class="muted">Y <select id="ex-y"></select></label>
+      <button class="close" id="ex-close" aria-label="Close explorer">×</button>
+    </header>
+    <div class="body">
+      <div class="tbl"><table id="ex-table"></table></div>
+      <div class="plot"><div class="r" id="ex-r"></div><svg id="ex-svg" role="img" aria-label="Scatter plot of states"></svg></div>
+    </div>
+  </section>
+
+  <div id="advisors" role="toolbar" aria-label="Advisors">
+    <span class="lbl">ADVISORS</span>
+  </div>
+  <div id="tip" hidden></div>
+</div>
+
+<script>
+(async function () {
+const $ = s => document.querySelector(s);
+let D;
+try { D = await (await fetch("data.json")).json(); }
+catch (e) { $("#loading").textContent = "Could not load data.json. Reload the page to try again."; return; }
+$("#loading").remove();
+
+/* ---------- constants ---------- */
+const TER_INFO = {
+  snow: ["Snow & Glacier", "#e6edf1"], colddesert: ["Cold Desert", "#b7a68a"], mountain: ["Mountains", "#7b7266"], hills: ["Hills", "#8e9a5a"],
+  jungle: ["Rainforest", "#2e6a3b"], forest: ["Forest", "#4a8048"], mangrove: ["Mangrove", "#2c5f55"], rann: ["Salt Flat (Rann)", "#e5dfcd"],
+  desert: ["Desert", "#d7b46a"], floodplain: ["Floodplains", "#8cbf55"], grassland: ["Grassland", "#79a84a"], plains: ["Plains", "#b4ad5a"], plateau: ["Deccan Plateau", "#a8955c"],
+};
+const DIST = {
+  gov: ["Government Plaza", "G", "#e8d9b0"], campus: ["Campus", "C", "#5fa8e8"], commercial: ["Commercial Hub", "₹", "#caa553"], harbor: ["Harbor", "H", "#4fc3d9"],
+  industrial: ["Industrial Zone", "I", "#ec9a3c"], holy: ["Holy Site", "✶", "#f0e68c"], theater: ["Theater Square", "T", "#c88be0"],
+  encampment: ["Encampment", "E", "#e0705e"], aerodrome: ["Aerodrome", "A", "#b0bec5"], spaceport: ["Spaceport", "S", "#9fa8ff"],
+};
+const RES = { coal: ["Coal", "#555"], iron: ["Iron", "#9c6b55"], oil: ["Oil", "#222"], tea: ["Tea", "#5b8c3a"], spices: ["Spices", "#b5532f"], wheat: ["Wheat", "#d8b950"],
+  rice: ["Rice", "#cfd8a8"], cotton: ["Cotton", "#f3f0e6"], sugar: ["Sugar", "#c9e3a1"], aluminium: ["Bauxite", "#b88a6a"], uranium: ["Uranium", "#9be15d"], marble: ["Marble", "#eeeeee"],
+  mango: ["Mangoes", "#f6b73c"], diamond: ["Diamonds", "#bfe9ff"], saffron: ["Saffron", "#e2572b"], zinc: ["Zinc", "#9aa6ad"], copper: ["Copper", "#c77b46"], salt: ["Salt", "#fafafa"], nuclear: ["Nuclear", "#d4e157"] };
+const RIVER_FIX = { "Ghäghara": "Ghaghara", "Godävari": "Godavari", "Mahäna Nadï": "Mahanadi", "Ganges": "Ganga" };
+const PRETTY = { "Arunanchal Pradesh": "Arunachal Pradesh", "Andaman & Nicobar Island": "Andaman & Nicobar", "Dadara & Nagar Havelli": "Dadra & Nagar Haveli", "NCT of Delhi": "Delhi" };
+const pretty = n => PRETTY[n] || n;
+
+const ST = D.states, S = D.s, KX = D.kx, SQ3 = Math.sqrt(3), SZK = 30 / (S * SQ3);
+const stIndex = Object.fromEntries(ST.map((s, i) => [s.name, i]));
+const HX = D.hex.map(([q, r, st, elev, t, river, d], i) => ({ i, q, r, st, elev, t: D.terrain[t], river, d, x: SQ3 * S * (q + r / 2), y: -1.5 * S * r }));
+const DS = D.districts, NAT = D.national;
+const dColor = DS.map((d, i) => `hsl(${(i * 97.3 + 40) % 360} ${55 + (i % 3) * 10}% ${52 + (i % 4) * 6}%)`);
+const key = (q, r) => q + "," + r;
+const byKey = new Map(HX.map(h => [key(h.q, h.r), h]));
+const NB = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+const CORNER = [...Array(6)].map((_, i) => { const a = Math.PI / 180 * (60 * i - 30); return [Math.cos(a) * S, Math.sin(a) * S]; });
+const llToW = (lon, lat) => [lon * KX, -lat * 111.32];
+const cityAt = new Map(D.cities.map(c => [c.h, c]));
+const wonderAt = new Map(); D.wonders.forEach(w => { (wonderAt.get(w.h) || wonderAt.set(w.h, []).get(w.h)).push(w); });
+const resAt = new Map(); D.res.forEach(r => { (resAt.get(r.h) || resAt.set(r.h, []).get(r.h)).push(r); });
+
+// state colours (civ ownership)
+const stColor = ST.map((s, i) => `hsl(${(i * 137.508 + 20) % 360} 70% 62%)`);
+// state label anchor = mean of hexes
+const stCenter = ST.map((s, i) => { const hs = HX.filter(h => h.st === i); if (!hs.length) return null; return [hs.reduce((a, h) => a + h.x, 0) / hs.length, hs.reduce((a, h) => a + h.y, 0) / hs.length]; });
+
+// edges: state borders and coasts
+const borders = [], coasts = [], dborders = [];
+for (const h of HX) NB.forEach(([dq, dr], e) => {
+  const n = byKey.get(key(h.q + dq, h.r + dr));
+  const a = CORNER[e], b = CORNER[(e + 1) % 6];
+  const seg = [h.x + a[0], h.y + a[1], h.x + b[0], h.y + b[1]];
+  if (!n) coasts.push(seg); else if (n.st !== h.st && h.st < n.st) borders.push([...seg, h.st, n.st]);
+  else if (n.st === h.st && n.d !== h.d && h.d < n.d) dborders.push(seg);
+});
+const rivers = D.rivers.map(r => ({ n: RIVER_FIX[r.n] || r.n, sr: r.sr, pts: r.c.map(([lo, la]) => llToW(lo, la)) }));
+
+/* ---------- top bar ---------- */
+const Q = D.q2;
+const fmt = (v, d = 1) => v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d });
+const totalPop = ST.reduce((a, s) => a + (s.pop_2024 || 0), 0);
+$("#y-gold").textContent = "₹" + fmt(Q.nominal_gdp_lcr, 2);
+$("#y-growth").textContent = "+" + fmt(Q.real_growth) + "%";
+$("#y-prod").textContent = "+" + fmt(Q.sectors[2][1]) + "%";
+$("#y-food").textContent = "+" + fmt(Q.sectors[0][1]) + "%";
+$("#y-pop").textContent = (totalPop / 1e9).toFixed(2) + " bn";
+
+/* ---------- lenses ---------- */
+const METRICS = {
+  gsdp_bn: { label: "Gold (GSDP)", unit: "₹ lakh cr", f: v => fmt(v / 100, 1), scale: "log", src: "GSDP 2022-23, current prices (MoSPI)" },
+  nsdp_pc: { label: "Gold per citizen", unit: "₹ / person", f: v => "₹" + Math.round(v).toLocaleString("en-IN"), src: "Per-capita NSDP 2023-24 (MoSPI)" },
+  gsdp_growth: { label: "Growth", unit: "% nominal", f: v => fmt(v) + "%", div: true, src: "Nominal GSDP growth 2022-23 (MoSPI)" },
+  pop_2024: { label: "Citizens", unit: "people", f: v => (v / 1e6).toFixed(1) + " M", scale: "log", src: "2024 population estimates" },
+  density: { label: "Density", unit: "per km²", f: v => Math.round(v).toLocaleString("en-IN"), scale: "log", src: "2024 population ÷ area" },
+  urban_pct: { label: "Urbanisation", unit: "% urban", f: v => fmt(v) + "%", src: "Census 2011" },
+  literacy: { label: "Science (literacy)", unit: "%", f: v => fmt(v) + "%", src: "Census 2011" },
+  hdi: { label: "Amenities (HDI)", unit: "index", f: v => v.toFixed(3), src: "Subnational HDI 2023 (Global Data Lab)" },
+  life_exp: { label: "Life expectancy", unit: "years", f: v => fmt(v) + " y", src: "Global Data Lab" },
+  sex_ratio: { label: "Sex ratio", unit: "F per 1000 M", f: v => Math.round(v), src: "Census 2011" },
+};
+const P1 = v => fmt(v) + "%";
+const DMET = {
+  dens: { label: "Density", f: v => Math.round(v).toLocaleString("en-IN") + "/km²", scale: "log", src: "Census 2011 population ÷ district area" },
+  lit: { label: "Literacy", f: P1, src: "Literates as % of all ages, Census 2011 (official rate uses age 7+)" },
+  flit: { label: "Female literacy", f: P1, src: "Literate women as % of all women, Census 2011" },
+  grad: { label: "Graduates", f: P1, src: "Graduates as % of population, Census 2011" },
+  urban_hh: { label: "Urban", f: P1, src: "Urban households as % of all, Census 2011" },
+  farm: { label: "Farm workers", f: P1, src: "Cultivators + agricultural labourers, % of workers, Census 2011" },
+  other: { label: "Industry & services", f: P1, src: "'Other workers' (not farm, not household industry), % of workers" },
+  hhind: { label: "Artisans", f: P1, src: "Household-industry workers, % of workers, Census 2011" },
+  fwpr: { label: "Women at work", f: P1, src: "Female workers as % of women, Census 2011" },
+  faith: { label: "Faith", cat: true, src: "Largest religion by population, Census 2011" },
+  elec: { label: "Electricity", f: P1, src: "Households with electric lighting, Census 2011" },
+  lpg: { label: "Cooking gas", f: P1, src: "Households using LPG/PNG, Census 2011" },
+  latrine: { label: "Toilet at home", f: P1, src: "Households with a latrine on the premises, Census 2011" },
+  tap: { label: "Tap water", f: P1, src: "Households whose main source is tap water, Census 2011" },
+  phone: { label: "Phone", f: P1, src: "Households with a telephone or mobile, Census 2011" },
+  twowheeler: { label: "Two-wheeler", f: P1, src: "Households with a scooter or motorcycle, Census 2011" },
+  car: { label: "Car", f: P1, src: "Households with a car, jeep or van, Census 2011" },
+  computer: { label: "Computer", f: P1, src: "Households with a computer, Census 2011" },
+  internet: { label: "Internet", f: P1, src: "Households with internet, Census 2011" },
+  st: { label: "Tribal (ST)", f: P1, src: "Scheduled Tribes, % of population, Census 2011" },
+  sc: { label: "Dalit (SC)", f: P1, src: "Scheduled Castes, % of population, Census 2011" },
+  sex_ratio: { label: "Sex ratio", f: v => Math.round(v), src: "Women per 1,000 men, Census 2011" },
+  young: { label: "Under 30", f: P1, src: "Share aged 0–29, Census 2011" },
+};
+const FAITH = { Hindu: "#ef9a3c", Muslim: "#3d9a5c", Christian: "#5b8fd9", Sikh: "#e6c43c", Buddhist: "#b0607e", Other: "#9b8e74" };
+const STATE_LENSES = ["gsdp_bn", "nsdp_pc", "gsdp_growth", "pop_2024", "hdi", "life_exp"];
+const LGROUPS = [["MAP", [["terrain", "Terrain"], ["elev", "Elevation"], ["owner", "Provinces"], ["dist", "Districts"]]],
+  ["PROVINCE ECONOMY", STATE_LENSES.map(k => [k, METRICS[k].label])],
+  ["DISTRICTS · CENSUS 2011", Object.entries(DMET).map(([k, m]) => ["d:" + k, m.label])]];
+let lens = "terrain";
+const lensBox = $("#lenses"); lensBox.innerHTML = "";
+LGROUPS.forEach(([g, items]) => { const h = document.createElement("h3"); h.textContent = g; lensBox.appendChild(h);
+  items.forEach(([k, l]) => { const b = document.createElement("button"); b.className = "lens"; b.textContent = l; b.dataset.k = k; b.setAttribute("aria-pressed", k === lens); b.onclick = () => setLens(k); lensBox.appendChild(b); }); });
+
+const RAMP = ["#22324a", "#2d5c74", "#2f8a8a", "#5fae6a", "#b9c95a", "#f0c24a", "#ec8a3c"];
+const DIVR = ["#b84c3e", "#e0a070", "#e8dcc0", "#7cc07f", "#2f8a5a"];
+function lerpRamp(ramp, t) {
+  t = Math.max(0, Math.min(1, t)); const p = t * (ramp.length - 1), i = Math.floor(p), f = p - i;
+  const a = hex2rgb(ramp[i]), b = hex2rgb(ramp[Math.min(i + 1, ramp.length - 1)]);
+  return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",")})`;
+}
+function hex2rgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function shade(hex, k) { const [r, g, b] = hex2rgb(hex); const f = v => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(r)},${f(g)},${f(b)})`; }
+
+let hexFill = [], legendHTML = "";
+function metricRange(k) {
+  const vs = ST.map(s => s[k]).filter(v => v != null); let lo = Math.min(...vs), hi = Math.max(...vs);
+  return [lo, hi];
+}
+function computeLens() {
+  if (lens === "terrain") {
+    hexFill = HX.map(h => shade(TER_INFO[h.t][1], 0.92 + 0.16 * ((h.q * 7 + h.r * 13) % 5) / 5));
+    legendHTML = `<div class="t">TERRAIN</div><div class="sw">${Object.entries(TER_INFO).map(([k, [n, c]]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div><div class="src">From real elevation (Copernicus DEM via Open-Meteo) plus biome rules.</div>`;
+  } else if (lens === "elev") {
+    const EL = ["#1f6f4a", "#6fa35a", "#d9cf7a", "#b98a52", "#8a6a55", "#d8d8d8", "#ffffff"];
+    hexFill = HX.map(h => lerpRamp(EL, Math.log1p(Math.max(0, h.elev)) / Math.log1p(6500)));
+    legendHTML = `<div class="t">ELEVATION</div><div class="bar" style="background:linear-gradient(90deg,${EL.join(",")})"></div><div class="ends"><span>0 m</span><span>100</span><span>1,000</span><span>6,500 m</span></div><div class="src">Sampled at each hex centre (30 km hexes).</div>`;
+  } else if (lens === "dist") {
+    hexFill = HX.map(h => h.d >= 0 ? dColor[h.d] : "#3a4448");
+    legendHTML = `<div class="t">DISTRICTS</div><div class="src">${DS.length} districts from Census 2011, each with its own colour. Tiny city districts share hexes with neighbours (20 km hexes).</div>`;
+  } else if (lens === "d:faith") {
+    hexFill = HX.map(h => { const d = DS[h.d]; if (!d) return "#3a4448"; const [r, g, b] = hex2rgb(FAITH[d.faith]); const k = 0.45 + 0.55 * Math.min(1, Math.max(0, (d.faith_share - 40) / 55));
+      return `rgb(${Math.round(30 + (r - 30) * k)},${Math.round(40 + (g - 40) * k)},${Math.round(45 + (b - 45) * k)})`; });
+    legendHTML = `<div class="t">FAITH</div><div class="sw">${Object.entries(FAITH).map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("")}</div><div class="src">Largest religion in each district; darker = smaller majority. Census 2011.</div>`;
+  } else if (lens.startsWith("d:")) {
+    const k = lens.slice(2), m = DMET[k]; const vs = DS.map(d => d[k]).filter(v => v != null).sort((a, b) => a - b);
+    const lo = vs[Math.floor(vs.length * .02)], hi = vs[Math.floor(vs.length * .98)];
+    const tf = m.scale === "log" ? v => (Math.log(Math.max(v, 1)) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) : v => (v - lo) / (hi - lo);
+    hexFill = HX.map(h => { const d = DS[h.d]; return !d || d[k] == null ? "#3a4448" : lerpRamp(RAMP, tf(d[k])); });
+    const natv = NAT[k] != null ? ` · India: ${m.f(NAT[k])}` : "";
+    legendHTML = `<div class="t">${m.label.toUpperCase()}</div><div class="bar" style="background:linear-gradient(90deg,${RAMP.join(",")})"></div><div class="ends"><span>${m.f(lo)}</span><span>${m.f(hi)}</span></div><div class="src">${m.src}${natv}. Scale clipped to the 2nd–98th percentile of districts.</div>`;
+  } else if (lens === "owner") {
+    hexFill = HX.map(h => stColor[h.st]);
+    legendHTML = `<div class="t">PROVINCES</div><div class="src">${ST.length} states and UTs on the 2019-era boundary file. Ladakh is shown inside Jammu &amp; Kashmir.</div>`;
+  } else {
+    const m = METRICS[lens]; let [lo, hi] = metricRange(lens);
+    const tf = m.scale === "log" ? v => (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) : v => (v - lo) / (hi - lo);
+    let colorOf;
+    if (m.div) { const mid = 14.5; const span = Math.max(hi - mid, mid - lo); colorOf = v => lerpRamp(DIVR, 0.5 + (v - mid) / (2 * span)); }
+    else colorOf = v => lerpRamp(RAMP, tf(v));
+    hexFill = HX.map(h => { const v = ST[h.st][lens]; return v == null ? "#3a4448" : colorOf(v); });
+    const ramp = m.div ? DIVR : RAMP;
+    legendHTML = `<div class="t">${m.label.toUpperCase()}</div><div class="bar" style="background:linear-gradient(90deg,${ramp.join(",")})"></div><div class="ends"><span>${m.f(lo)}</span><span>${m.f(hi)}</span></div><div class="src">${m.src}${m.div ? ". Centre of the scale = 14.5%" : ""}. Grey = no data.</div>`;
+  }
+  $("#legend").innerHTML = legendHTML;
+}
+function setLens(k) { lens = k; lensBox.querySelectorAll(".lens").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === k)); computeLens(); draw(); }
+
+/* ---------- camera ---------- */
+const cv = $("#map"), ctx = cv.getContext("2d");
+let W = 0, Hh = 0, DPR = 1;
+const cam = { x: 0, y: 0, z: 1 };
+function fitIndia() {
+  const xs = HX.map(h => h.x), ys = HX.map(h => h.y);
+  const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+  const narrow = W < 900; const padL = narrow ? 10 : 190, padR = narrow ? 10 : 390, padT = 60, padB = narrow ? 300 : 70;
+  cam.z = Math.min((W - padL - padR) / (maxx - minx), (Hh - padT - padB) / (maxy - miny));
+  cam.x = (minx + maxx) / 2 - (padL - padR) / 2 / cam.z; cam.y = (miny + maxy) / 2 - (padT - padB) / 2 / cam.z;
+}
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1); const r = cv.getBoundingClientRect(); W = r.width; Hh = r.height;
+  cv.width = W * DPR; cv.height = Hh * DPR; draw();
+}
+const toS = (x, y) => [(x - cam.x) * cam.z + W / 2, (y - cam.y) * cam.z + Hh / 2];
+const toW = (sx, sy) => [(sx - W / 2) / cam.z + cam.x, (sy - Hh / 2) / cam.z + cam.y];
+function hexAtWorld(x, y) {
+  const r = -y / (1.5 * S), q = x / (SQ3 * S) - r / 2;
+  let cx = q, cz = r, cy = -cx - cz, rx = Math.round(cx), ry = Math.round(cy), rz = Math.round(cz);
+  const dx = Math.abs(rx - cx), dy = Math.abs(ry - cy), dz = Math.abs(rz - cz);
+  if (dx > dy && dx > dz) rx = -ry - rz; else if (dy > dz) ry = -rx - rz; else rz = -rx - ry;
+  return byKey.get(key(rx, rz));
+}
+
+/* ---------- drawing ---------- */
+let sel = null, selState = null, selDist = null, hoverHex = null, dirty = false;
+function draw() { if (!dirty) { dirty = true; requestAnimationFrame(render); setTimeout(() => dirty && render(), 60); } }
+function render() {
+  dirty = false; if (!W) return;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const g = ctx.createLinearGradient(0, 0, 0, Hh); g.addColorStop(0, "#0d2e3d"); g.addColorStop(1, "#0a2230");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, Hh);
+  const z = cam.z, sz = S * z, L = sz * SZK;
+  const [wx0, wy0] = toW(-sz * 2, -sz * 2), [wx1, wy1] = toW(W + sz * 2, Hh + sz * 2);
+  // ocean hex texture
+  if (L > 6) {
+    ctx.strokeStyle = "rgba(120,180,200,.06)"; ctx.lineWidth = 1;
+    const r0 = Math.floor(-wy1 / (1.5 * S)), r1 = Math.ceil(-wy0 / (1.5 * S));
+    ctx.beginPath();
+    for (let r = r0; r <= r1; r++) { const q0 = Math.floor(wx0 / (SQ3 * S) - r / 2), q1 = Math.ceil(wx1 / (SQ3 * S) - r / 2);
+      for (let q = q0; q <= q1; q++) { if (byKey.has(key(q, r))) continue; const [sx, sy] = toS(SQ3 * S * (q + r / 2), -1.5 * S * r); hexPath(sx, sy, sz * .97); } }
+    ctx.stroke();
+  }
+  // land
+  const gap = L > 9 ? 0.94 : 1.04;
+  for (const h of HX) {
+    if (h.x < wx0 || h.x > wx1 || h.y < wy0 || h.y > wy1) continue;
+    const [sx, sy] = toS(h.x, h.y);
+    ctx.beginPath(); hexPath(sx, sy, sz * gap); ctx.fillStyle = hexFill[h.i]; ctx.fill();
+  }
+  // selected state dim others
+  if (selState != null) {
+    ctx.fillStyle = "rgba(8,20,28,.45)"; ctx.beginPath();
+    for (const h of HX) { if (h.st === selState || h.x < wx0 || h.x > wx1 || h.y < wy0 || h.y > wy1) continue; const [sx, sy] = toS(h.x, h.y); hexPath(sx, sy, sz * 1.04); }
+    ctx.fill();
+  }
+  // rivers
+  if (lens === "terrain" || lens === "elev") {
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const r of rivers) {
+      ctx.strokeStyle = "rgba(70,150,215,.9)"; ctx.lineWidth = Math.max(1, (r.sr <= 3 ? 2.6 : r.sr <= 5 ? 1.8 : 1.2) * Math.min(2.2, z * 2.2));
+      ctx.beginPath(); r.pts.forEach(([x, y], k) => { const [sx, sy] = toS(x, y); k ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.stroke();
+    }
+  }
+  // coasts
+  ctx.strokeStyle = "rgba(230,215,170,.55)"; ctx.lineWidth = Math.max(1, z * 1.2); ctx.beginPath();
+  for (const s of coasts) { const [a, b] = toS(s[0], s[1]), [c, d] = toS(s[2], s[3]); ctx.moveTo(a, b); ctx.lineTo(c, d); } ctx.stroke();
+  // district borders
+  if (L > 3.2) { ctx.strokeStyle = lens === "dist" ? "rgba(10,20,25,.55)" : "rgba(245,235,200,.28)"; ctx.lineWidth = 1; ctx.beginPath();
+    for (const s of dborders) { if (s[0] < wx0 || s[0] > wx1 || s[1] < wy0 || s[1] > wy1) continue; const [a, b] = toS(s[0], s[1]), [c, d] = toS(s[2], s[3]); ctx.moveTo(a, b); ctx.lineTo(c, d); } ctx.stroke(); }
+  // state borders (civ style: owner colour + dark under-stroke)
+  const bw = Math.max(1.5, Math.min(4, z * 3.2));
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "rgba(10,20,25,.75)"; ctx.lineWidth = bw + 2; ctx.beginPath();
+  for (const s of borders) { const [a, b] = toS(s[0], s[1]), [c, d] = toS(s[2], s[3]); ctx.moveTo(a, b); ctx.lineTo(c, d); } ctx.stroke();
+  ctx.lineWidth = bw; ctx.strokeStyle = lens === "owner" ? "rgba(255,255,255,.7)" : "rgba(240,225,180,.8)"; ctx.beginPath();
+  for (const s of borders) { const [a, b] = toS(s[0], s[1]), [c, d] = toS(s[2], s[3]); ctx.moveTo(a, b); ctx.lineTo(c, d); } ctx.stroke();
+  if (selState != null) {
+    ctx.strokeStyle = "#ec9a3c"; ctx.lineWidth = bw + 1.5; ctx.beginPath();
+    for (const s of borders) if (s[4] === selState || s[5] === selState) { const [a, b] = toS(s[0], s[1]), [c, d] = toS(s[2], s[3]); ctx.moveTo(a, b); ctx.lineTo(c, d); }
+    ctx.stroke();
+  }
+  if (selDist != null) {
+    ctx.strokeStyle = "#fff3c4"; ctx.lineWidth = 2.5; ctx.beginPath();
+    for (const h of HX) { if (h.d !== selDist) continue; NB.forEach(([dq, dr], e) => { const n = byKey.get(key(h.q + dq, h.r + dr)); if (n && n.d === selDist) return;
+      const a = CORNER[e], b = CORNER[(e + 1) % 6]; const [p, q] = toS(h.x + a[0], h.y + a[1]), [r2, t] = toS(h.x + b[0], h.y + b[1]); ctx.moveTo(p, q); ctx.lineTo(r2, t); }); }
+    ctx.stroke();
+  }
+  // hover / selection
+  for (const [h, col, w] of [[hoverHex, "rgba(255,255,255,.8)", 1.5], [sel, "#ec9a3c", 2.5]]) {
+    if (!h) continue; const [sx, sy] = toS(h.x, h.y); ctx.beginPath(); hexPath(sx, sy, sz * 0.98); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
+  }
+  // resources
+  if (L > 7) for (const [hi, list] of resAt) { const h = HX[hi]; const [sx, sy] = toS(h.x, h.y); if (sx < -20 || sx > W + 20 || sy < -20 || sy > Hh + 20) continue;
+    list.forEach((r, k) => { const rad = Math.max(4, Math.min(8, sz * .28)); const px = sx - sz * .45 + k * rad * 2.2, py = sy + sz * .38;
+      ctx.beginPath(); ctx.arc(px, py, rad, 0, 7); ctx.fillStyle = RES[r.k][1]; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = "#f1e9d4"; ctx.stroke(); }); }
+  // wonders
+  for (const [hi, list] of wonderAt) { const h = HX[hi]; const [sx, sy] = toS(h.x, h.y); if (sx < -20 || sx > W + 20 || sy < -20 || sy > Hh + 20) continue;
+    const r = Math.max(3.5, Math.min(9, sz * .32)); const px = sx + sz * .42, py = sy - sz * .35;
+    star(px, py, r, list[0].k === "modern" ? "#9fd3ff" : list[0].k === "unesco-n" ? "#9ce07a" : "#ffd36b");
+    if (L > 26) { ctx.font = `600 ${Math.min(13, sz * .32)}px Alegreya Sans, sans-serif`; ctx.fillStyle = "#f6edd2"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; outlineText(list.map(w => w.n).join(" · "), px + r + 3, py); } }
+  // state labels at low zoom
+  if (L < 16) {
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ST.forEach((s, i) => { const c = stCenter[i]; if (!c || s.hexes < 40) return; const [sx, sy] = toS(c[0], c[1]);
+      ctx.font = `700 ${Math.max(10, Math.min(15, sz * 1.25))}px Cinzel, Georgia, serif`; ctx.fillStyle = "rgba(255,248,225,.92)"; outlineText(pretty(s.name).toUpperCase(), sx, sy + (cityNear(c) ? 16 : 0), 3); });
+  }
+  // cities
+  const minPop = L < 5 ? 3 : L < 8 ? 1.4 : L < 14 ? 0.5 : 0;
+  const cs = [...D.cities].sort((a, b) => (sel && sel.i === b.h) - (sel && sel.i === a.h) || b.pop - a.pop);
+  placed = [];
+  for (const c of cs) {
+    const capital = c.d.includes("gov");
+    if (c.pop < minPop && !(capital && L >= 5 && c.pop > 0.3) && !(sel && sel.i === c.h)) continue;
+    const h = HX[c.h]; const [sx, sy] = toS(h.x, h.y); if (sx < -80 || sx > W + 80 || sy < -30 || sy > Hh + 30) continue;
+    cityBanner(c, sx, sy, sz);
+  }
+}
+function hexPath(sx, sy, r) { for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); const x = sx + Math.cos(a) * r, y = sy + Math.sin(a) * r; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.closePath(); }
+function outlineText(t, x, y, w = 3) { ctx.lineWidth = w; ctx.strokeStyle = "rgba(8,18,24,.85)"; ctx.lineJoin = "round"; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); }
+function star(x, y, r, col) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = "#1a1a1a"; ctx.stroke(); }
+function cityNear(c) { return false; }
+let placed = [];
+function cityBanner(c, sx, sy, sz) {
+  const L = sz * SZK;
+  const big = L > 10; const fs = big ? 13 : 11.5;
+  ctx.font = `700 ${fs}px Alegreya Sans, sans-serif`;
+  const label = c.n; const popTxt = c.pop >= 1 ? c.pop.toFixed(1) : c.pop >= 0.1 ? c.pop.toFixed(1) : "<.1";
+  const tw = ctx.measureText(label).width; const pw = 24; const h = fs + 8; const w = tw + pw + 14;
+  const bx = sx - w / 2, by = sy - sz * .2 - h - 4;
+  if (placed.some(b => bx < b[2] && bx + w > b[0] && by < b[3] && by + h > b[1])) { ctx.beginPath(); ctx.arc(sx, sy, Math.max(2.5, Math.min(6, sz * .18)), 0, 7); ctx.fillStyle = "#f1e9d4"; ctx.fill(); return; }
+  placed.push([bx - 2, by - 2, bx + w + 2, by + h + 2]);
+  // city centre marker
+  ctx.beginPath(); ctx.arc(sx, sy, Math.max(3, Math.min(7, sz * .22)), 0, 7); ctx.fillStyle = "#f1e9d4"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = stColor[stIndex[c.st]]; ctx.stroke();
+  // banner
+  ctx.fillStyle = "rgba(14,30,40,.92)"; roundRect(bx, by, w, h, 4); ctx.fill();
+  ctx.strokeStyle = stColor[stIndex[c.st]]; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = "#ec9a3c"; roundRect(bx + 2, by + 2, pw - 2, h - 4, 3); ctx.fill();
+  ctx.fillStyle = "#10202b"; ctx.font = `500 ${fs - 2}px IBM Plex Mono, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(popTxt, bx + 1 + pw / 2, by + h / 2 + .5);
+  ctx.fillStyle = "#f6edd2"; ctx.font = `700 ${fs}px Alegreya Sans, sans-serif`; ctx.textAlign = "left"; ctx.fillText(label, bx + pw + 6, by + h / 2 + .5);
+  if (c.d.includes("gov")) { ctx.fillStyle = "#caa553"; ctx.beginPath(); ctx.moveTo(bx + w - 7, by - 4); ctx.lineTo(bx + w - 3, by + 2); ctx.lineTo(bx + w - 11, by + 2); ctx.closePath(); ctx.fill(); }
+  // district glyphs at high zoom
+  if (L > 22) { const n = c.d.length; c.d.forEach((d, k) => { const [nm, gl, col] = DIST[d]; const gx = sx - (n - 1) * 9 + k * 18, gy = sy + sz * .45;
+    ctx.beginPath(); ctx.arc(gx, gy, 8, 0, 7); ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = "#10202b"; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = "#10202b"; ctx.font = "700 9px Alegreya Sans, sans-serif"; ctx.textAlign = "center"; ctx.fillText(gl, gx, gy + .5); }); }
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+/* ---------- interaction ---------- */
+const pointers = new Map(); let dragStart = null, moved = false, pinch = null;
+cv.addEventListener("pointerdown", e => { cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); moved = false;
+  if (pointers.size === 1) dragStart = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: cam.z }; } });
+cv.addEventListener("pointermove", e => {
+  const r = cv.getBoundingClientRect(); const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (pointers.has(e.pointerId)) {
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2 && pinch) { const [a, b] = [...pointers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, pinch.z * d / pinch.d / cam.z); moved = true; return; }
+    if (dragStart) { const dx = e.clientX - dragStart.x, dy = e.clientY - dragStart.y; if (Math.abs(dx) + Math.abs(dy) > 4) { moved = true; cv.classList.add("drag"); }
+      cam.x = dragStart.cx - dx / cam.z; cam.y = dragStart.cy - dy / cam.z; draw(); return; }
+  }
+  if (e.pointerType === "mouse") { const h = hexAtWorld(...toW(sx, sy)); if (h !== hoverHex) { hoverHex = h; draw(); } showTip(h, sx, sy); }
+});
+const endPtr = e => { pointers.delete(e.pointerId); cv.classList.remove("drag"); if (pointers.size < 2) pinch = null;
+  if (pointers.size === 0) { if (!moved && dragStart) { const r = cv.getBoundingClientRect(); const h = hexAtWorld(...toW(e.clientX - r.left, e.clientY - r.top)); selectHex(h); } dragStart = null; } };
+cv.addEventListener("pointerup", endPtr); cv.addEventListener("pointercancel", endPtr);
+cv.addEventListener("pointerleave", () => { hoverHex = null; $("#tip").hidden = true; draw(); });
+cv.addEventListener("wheel", e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+function zoomAt(sx, sy, f) { const [wx, wy] = toW(sx, sy); cam.z = Math.max(0.08, Math.min(8, cam.z * f)); cam.x = wx - (sx - W / 2) / cam.z; cam.y = wy - (sy - Hh / 2) / cam.z; draw(); }
+function showTip(h, sx, sy) {
+  const t = $("#tip"); if (!h) { t.hidden = true; return; }
+  const s = ST[h.st]; const c = cityAt.get(h.i);
+  const dd = DS[h.d];
+  let v = ""; if (METRICS[lens]) v = ` · ${METRICS[lens].label}: <b>${s[lens] == null ? "no data" : METRICS[lens].f(s[lens])}</b>`;
+  if (lens.startsWith("d:") && dd) { const k = lens.slice(2); v = ` · ${DMET[k].label}: <b>${k === "faith" ? dd.faith + " " + fmt(dd.faith_share) + "%" : dd[k] == null ? "no data" : DMET[k].f(dd[k])}</b>`; }
+  t.innerHTML = `${c ? `<b>${c.n}</b> · ` : ""}${TER_INFO[h.t][0]}${h.river ? " · River" : ""} · <span class="num">${Math.round(h.elev).toLocaleString("en-IN")} m</span><br><span class="muted">${dd ? dd.name + " district, " : ""}${pretty(s.name)}</span>${v}`;
+  t.hidden = false; t.style.left = Math.min(W - 250, sx + 14) + "px"; t.style.top = (sy + 14) + "px";
+}
+let flyAnim = null;
+function flyTo(x, y, z) {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches; const s = { ...cam }, t0 = performance.now(), dur = reduce ? 0 : 650;
+  cancelAnimationFrame(flyAnim);
+  const narrow = W < 900; const offX = narrow ? 0 : -(390 - 190) / 2, offY = narrow ? (300 - 60) / 2 : 0;
+  const tz = z || Math.max(cam.z, 1.3); const tx = x - offX / tz, ty = y + offY / tz;
+  const step = now => { const k = dur ? Math.min(1, (now - t0) / dur) : 1, e = 1 - Math.pow(1 - k, 3);
+    cam.x = s.x + (tx - s.x) * e; cam.y = s.y + (ty - s.y) * e; cam.z = s.z * Math.pow(tz / s.z, e); draw(); if (k < 1) flyAnim = requestAnimationFrame(step); };
+  flyAnim = requestAnimationFrame(step);
+}
+
+/* ---------- panel ---------- */
+const P = $("#panel-inner");
+const yi = (bg, g) => `<span class="yi" style="background:${bg}">${g}</span>`;
+function selectHex(h, fly) {
+  sel = h || null; selState = h ? h.st : null; selDist = h && h.d >= 0 ? h.d : null; draw();
+  if (!h) { showReport(); return; }
+  if (fly) flyTo(h.x, h.y, Math.max(cam.z, 1.6));
+  const c = cityAt.get(h.i); c ? showCity(c) : showHex(h);
+  $("#panel").classList.remove("min");
+}
+function stateYields(s) {
+  const rk = (k, desc = true) => { const vs = ST.filter(x => x[k] != null).sort((a, b) => desc ? b[k] - a[k] : a[k] - b[k]); const i = vs.indexOf(s); return i < 0 ? "" : `<span class="muted"> #${i + 1}</span>`; };
+  const row = (ic, l, v, k) => `<dt>${ic}${l}</dt><dd>${v}${k ? rk(k) : ""}</dd>`;
+  return `<dl class="kv">
+    ${row(yi("var(--brass)", "₹"), "Gold · GSDP 22-23", s.gsdp_bn ? "₹" + fmt(s.gsdp_bn / 100, 1) + " L cr" : "—", "gsdp_bn")}
+    ${row(yi("var(--brass)", "₹"), "Gold per citizen", s.nsdp_pc ? "₹" + Math.round(s.nsdp_pc).toLocaleString("en-IN") : "—", "nsdp_pc")}
+    ${row(yi("var(--good)", "▲"), "Growth (nominal)", s.gsdp_growth ? fmt(s.gsdp_growth) + "%" : "—", "gsdp_growth")}
+    ${row(yi("#e8d9b0", "☺"), "Citizens 2024", s.pop_2024 ? (s.pop_2024 / 1e6).toFixed(1) + " M" : "—", "pop_2024")}
+    ${row(yi("var(--science)", "⚗"), "Science · literacy", s.literacy ? fmt(s.literacy) + "%" : "—", "literacy")}
+    ${row(yi("var(--culture)", "♥"), "Amenities · HDI", s.hdi ? s.hdi.toFixed(3) : "—", "hdi")}
+    ${row(yi("#9fd3ff", "⌂"), "Urban", s.urban_pct ? fmt(s.urban_pct) + "%" : "—", "urban_pct")}
+    ${row(yi("#ffd36b", "★"), "Wonders", s.wonders, null)}
+  </dl>`;
+}
+function nearby(h, rad) {
+  const out = { w: [], r: [] };
+  for (let dq = -rad; dq <= rad; dq++) for (let dr = Math.max(-rad, -dq - rad); dr <= Math.min(rad, -dq + rad); dr++) {
+    const n = byKey.get(key(h.q + dq, h.r + dr)); if (!n) continue; (wonderAt.get(n.i) || []).forEach(w => out.w.push(w)); (resAt.get(n.i) || []).forEach(r => out.r.push(r)); }
+  return out;
+}
+const oneIn = v => v > 0 ? (100 / v < 1.5 ? (100 / v).toFixed(1) : Math.round(100 / v)) : "—";
+function districtCard(d) {
+  if (!d) return "";
+  const row = (l, k) => `<dt>${l}</dt><dd>${d[k] == null ? "—" : DMET[k].f(d[k])}</dd>`;
+  const work = [["Farm workers", d.farm, "#9ccc65"], ["Artisans (household industry)", d.hhind, "var(--culture)"], ["Industry & services", d.other, "var(--saffron)"]];
+  const natW = { "Farm workers": NAT.farm, "Artisans (household industry)": NAT.hhind, "Industry & services": NAT.other };
+  return `<div><h4>DISTRICT · ${d.name.toUpperCase()}</h4>
+    <p style="margin-bottom:8px">${(d.pop / 1e6).toFixed(2)} M citizens (2011)${d.dens ? ` · ${d.dens.toLocaleString("en-IN")} per km²` : ""}. Largest faith: ${d.faith} (${fmt(d.faith_share)}%).</p>
+    <p class="muted" style="margin-bottom:8px">Workforce: ${d.farm != null ? `1 in ${oneIn(d.farm)} workers farms (India: 1 in ${oneIn(NAT.farm)}).` : ""} ${d.grad != null ? `1 in ${oneIn(d.grad)} people is a graduate (India: 1 in ${oneIn(NAT.grad)}).` : ""}</p>
+    <div class="bars">${work.map(([l, v, c]) => `<div class="brow"><span>${l}</span><span class="track"><span class="fill" style="left:0;width:${v}%;background:${c}"></span><span class="zero" style="left:${natW[l]}%;background:#f1e9d4" title="India average"></span></span><span class="v">${fmt(v, 0)}%</span></div>`).join("")}</div>
+    <p class="cite" style="margin:4px 0 8px">White tick = India average. Census 2011 worker categories.</p>
+    <dl class="kv">${row("Literacy (all ages)", "lit")}${row("Female literacy", "flit")}${row("Urban households", "urban_hh")}${row("Women at work", "fwpr")}
+      ${row("Electricity", "elec")}${row("Cooking gas", "lpg")}${row("Toilet at home", "latrine")}${row("Tap water", "tap")}${row("Two-wheeler", "twowheeler")}${row("Car", "car")}${row("Computer", "computer")}${row("Internet", "internet")}
+      ${row("Tribal (ST)", "st")}${row("Dalit (SC)", "sc")}${row("Sex ratio", "sex_ratio")}</dl>
+    <p class="cite" style="margin-top:6px">Census 2011 district ${d.code} (${d.census_state}). Household amenities are % of households.</p></div>`;
+}
+function showHex(h, provinceView, dOverride) {
+  const s = ST[h.st]; const nb = nearby(h, 0);
+  P.innerHTML = `<button class="close" aria-label="Close" data-close>×</button>
+  <div><div class="eyebrow">TILE · ${(-h.y / 111.32).toFixed(1)}°N ${(h.x / KX).toFixed(1)}°E</div><h2>${TER_INFO[h.t][0]}</h2><p class="muted">${pretty(s.name)} · <span class="num">${Math.round(h.elev).toLocaleString("en-IN")} m</span>${h.river ? " · on a river" : ""}</p></div>
+  ${nb.w.length ? `<div><h4>WONDER</h4>${nb.w.map(w => `<div class="note-box"><b>${w.n}</b> <span class="muted">(${w.y})</span><br>${w.note}<br><span class="cite">${w.rule}</span></div>`).join("")}</div>` : ""}
+  ${nb.r.length ? `<div><h4>RESOURCE</h4>${nb.r.map(r => `<div class="note-box"><b>${RES[r.k][0]}</b> · ${r.n}<br>${r.note}</div>`).join("")}</div>` : ""}
+  ${provinceView ? "" : (dOverride != null && DS[dOverride].hexes === 0 ? `<p class="cite">${DS[dOverride].name} is smaller than one hex, so the map shows the tile at its centre.</p>` : "") + districtCard(DS[dOverride ?? h.d])}
+  <div><h4>PROVINCE · ${pretty(s.name).toUpperCase()}</h4>${stateYields(s)}</div>
+  ${provinceCities(s)}
+  <p class="cite">Elevation is sampled at the hex centre. Terrain is derived from that elevation plus biome rules (Thar, Rann, Sundarbans, Northeast and Western Ghats rainforest).</p>`;
+  bindPanel();
+}
+function provinceCities(s) {
+  const cs = D.cities.filter(c => c.st === s.name).sort((a, b) => b.pop - a.pop); if (!cs.length) return "";
+  return `<div><h4>CITIES</h4><div class="list">${cs.map(c => `<button class="li" data-city="${c.n}"><span class="yi" style="background:var(--saffron);width:20px;height:20px;font-size:10px">${c.pop >= 1 ? Math.round(c.pop) : "·"}</span><span>${c.n}</span><span class="s">${c.pop.toFixed(2)} M</span></button>`).join("")}</div></div>`;
+}
+function showCity(c) {
+  const h = HX[c.h], s = ST[stIndex[c.st]]; const nb = nearby(h, 2);
+  P.innerHTML = `<button class="close" aria-label="Close" data-close>×</button>
+  <div class="eyebrow">CITY VIEW</div>
+  <div class="banner"><div style="display:flex;gap:10px;align-items:center"><span class="pop">${c.pop >= 1 ? c.pop.toFixed(1) : c.pop.toFixed(2)}</span><div><h2>${c.n}</h2><div class="muted">“${c.nick}” · ${pretty(c.st)}</div></div></div>
+  <p>${c.note}</p><p class="cite">Population: ${c.pop >= 0.1 ? "Census 2011 urban agglomeration, millions" : "Census 2011 town, millions"}.</p></div>
+  <div><h4>DISTRICTS</h4><div class="list">${c.d.map(d => `<div class="li" style="cursor:default"><span class="yi" style="background:${DIST[d][2]};width:20px;height:20px;font-size:10px">${DIST[d][1]}</span><span>${DIST[d][0]}</span><span class="s"></span></div><div class="cite" style="margin:-2px 0 4px 36px">${D.rules[d]}</div>`).join("")}</div></div>
+  ${nb.w.length ? `<div><h4>WONDERS WITHIN 2 TILES</h4><div class="list">${nb.w.map(w => `<button class="li" data-wonder="${w.n}"><span class="yi" style="background:#ffd36b">★</span><span>${w.n}</span><span class="s">${w.y}</span></button>`).join("")}</div></div>` : ""}
+  ${nb.r.length ? `<div><h4>RESOURCES WITHIN 2 TILES</h4><div class="chips">${nb.r.map(r => `<span class="chip"><span class="g" style="background:${RES[r.k][1]}"></span>${RES[r.k][0]}</span>`).join("")}</div></div>` : ""}
+  ${districtCard(DS[h.d])}
+  <div><h4>PROVINCE · ${pretty(s.name).toUpperCase()}</h4>${stateYields(s)}</div>`;
+  bindPanel();
+}
+function bindPanel() {
+  P.querySelectorAll("[data-close]").forEach(b => b.onclick = () => selectHex(null));
+  P.querySelectorAll("[data-city]").forEach(b => b.onclick = () => { const c = D.cities.find(x => x.n === b.dataset.city); selectHex(HX[c.h], true); });
+  P.querySelectorAll("[data-wonder]").forEach(b => b.onclick = () => { const w = D.wonders.find(x => x.n === b.dataset.wonder); selectHex(HX[w.h], true); });
+  P.querySelectorAll("[data-state]").forEach(b => b.onclick = () => focusState(+b.dataset.state));
+  $("#panel").scrollTop = 0;
+}
+function focusState(i) {
+  const c = stCenter[i]; if (!c) return; const hs = HX.filter(h => h.st === i);
+  const best = hs.reduce((a, h) => (h.x - c[0]) ** 2 + (h.y - c[1]) ** 2 < (a.x - c[0]) ** 2 + (a.y - c[1]) ** 2 ? h : a, hs[0]);
+  const ext = Math.max(...hs.map(h => Math.hypot(h.x - c[0], h.y - c[1]))) + 60;
+  sel = null; selState = i; selDist = null; showHex(best, true); sel = best;
+  flyTo(c[0], c[1], Math.min(3, Math.max(0.5, Math.min(W, Hh) / (ext * 2.6))));
+}
+function bars(rows, max) {
+  const m = max || Math.max(...rows.map(r => Math.abs(r[1])));
+  const lo = Math.min(0, ...rows.map(r => r[1])); const span = m - lo; const z = (-lo / span) * 100;
+  return `<div class="bars">${rows.map(([l, v, col]) => { const w = Math.abs(v) / span * 100; const left = v >= 0 ? z : z - w;
+    return `<div class="brow"><span>${l}</span><span class="track"><span class="fill" style="left:${left}%;width:${w}%;background:${v < 0 ? "var(--bad)" : col || "var(--good)"}"></span><span class="zero" style="left:${z}%"></span></span><span class="v">${v > 0 ? "+" : ""}${fmt(v)}%</span></div>`; }).join("")}</div>`;
+}
+const YCOL = { food: "#9ccc65", production: "var(--saffron)", gold: "var(--brass)", science: "var(--science)", culture: "var(--culture)" };
+function showReport() {
+  P.innerHTML = `<div><div class="eyebrow">TURN REPORT · ${Q.quarter.toUpperCase()}</div><h2>The economy grew 7.9% this turn</h2></div>
+  <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap"><div><div class="big">+${fmt(Q.real_growth)}%</div><div class="muted">real GDP, year on year</div></div>
+    <dl class="kv" style="flex:1;min-width:150px"><dt>Previous turn (Q1)</dt><dd>+${fmt(Q.prev_q)}%</dd><dt>Same turn last year</dt><dd>+${fmt(Q.yoy_base)}%</dd><dt>Forecasters' median</dt><dd>+${fmt(Q.consensus)}%</dd><dt>Nominal</dt><dd>+${fmt(Q.nominal_growth)}%</dd></dl></div>
+  <p>Real GDP reached <b class="num">₹${fmt(Q.real_gdp_lcr, 2)} lakh crore</b> for the quarter (₹${fmt(Q.nominal_gdp_lcr, 2)} lakh crore nominal). It beat the 7.7% median forecast and was a little faster than Q1. A weak monsoon held food production to +2.1%, and mining shrank.</p>
+  <div><h4>YIELDS THIS TURN · REAL GVA GROWTH</h4>${bars(Q.sectors.map(([l, v, y]) => [l, v, YCOL[y]]))}
+    <div class="chips" style="margin-top:8px">${Object.entries({ food: "Food", production: "Production", gold: "Gold", science: "Science", culture: "Culture" }).map(([k, n]) => `<span class="chip"><span class="g" style="background:${YCOL[k]}"></span>${n}</span>`).join("")}</div></div>
+  <div><h4>WHO SPENT IT · REAL GROWTH</h4>${bars(Q.demand.map(([l, v]) => [l, v, "var(--science)"]))}</div>
+  <p class="cite">Source: <a href="${Q.url}" target="_blank" rel="noopener">${Q.release}</a>. Base year 2022-23. The financial year starts in April, so Q2 FY27 is calendar Q3 2026.</p>
+  <div><h4>RICHEST PROVINCES · GOLD (GSDP)</h4><div class="list">${[...ST].filter(s => s.gsdp_bn).sort((a, b) => b.gsdp_bn - a.gsdp_bn).slice(0, 8).map(s => `<button class="li" data-state="${stIndex[s.name]}"><span class="yi" style="background:${stColor[stIndex[s.name]]};width:14px;height:14px"></span><span>${pretty(s.name)}</span><span class="s">₹${fmt(s.gsdp_bn / 100, 1)} L cr</span></button>`).join("")}</div></div>
+  <p class="cite">Tap any tile or city to open its district (640 Census 2011 districts). Lenses on the left recolour the map. Advisors and the Explorer are in the bottom bar.</p>`;
+  bindPanel();
+}
+
+/* ---------- advisors ---------- */
+const ADV = [
+  ["report", "Treasury", "₹", "var(--brass)"], ["science", "Science", "⚗", "var(--science)"], ["industry", "Industry", "⚙", "var(--saffron)"],
+  ["trade", "Trade", "⚓", "#4fc3d9"], ["culture", "Culture", "★", "#ffd36b"], ["military", "Military", "⚔", "var(--bad)"], ["explorer", "Explorer", "⌕", "#e8d9b0"],
+];
+const advBar = $("#advisors");
+ADV.forEach(([k, n, g, c]) => { const b = document.createElement("button"); b.className = "adv"; b.dataset.k = k; b.innerHTML = `<span class="g" style="background:${c}">${g}</span>${n}`; b.onclick = () => openAdvisor(k); advBar.appendChild(b); });
+const hint = document.createElement("span"); hint.id = "hint"; hint.textContent = "Drag to pan · scroll to zoom · click a tile for its district"; advBar.appendChild(hint);
+function cityList(filter, extra) {
+  return `<div class="list">${D.cities.filter(filter).sort((a, b) => b.pop - a.pop).map(c => `<button class="li" data-city="${c.n}"><span class="yi" style="background:var(--saffron);width:20px;height:20px;font-size:10px">${c.pop >= 1 ? Math.round(c.pop) : "·"}</span><span>${c.n} <span class="muted">· ${extra ? extra(c) : c.nick}</span></span><span class="s">${pretty(c.st)}</span></button>`).join("")}</div>`;
+}
+function openAdvisor(k) {
+  advBar.querySelectorAll(".adv").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === k));
+  $("#panel").classList.remove("min");
+  if (k === "explorer") { openExplorer(); return; }
+  $("#explorer").hidden = true; sel = null; selState = null; selDist = null; draw();
+  if (k === "report") { showReport(); return; }
+  let html = "";
+  if (k === "science") {
+    setLens("d:grad");
+    html = `<div><div class="eyebrow">SCIENCE ADVISOR</div><h2>Campuses and spaceports</h2></div>
+    <p>Fastest-growing part of the economy this turn: <b>financial, real estate, IT and professional services at +11.8%</b>. The map shows graduates as a share of each district's people (Census 2011).</p>
+    <div><h4>CAMPUS CITIES</h4>${cityList(c => c.d.includes("campus"))}</div>
+    <div><h4>SPACEPORTS (ISRO)</h4>${cityList(c => c.d.includes("spaceport"))}</div>`;
+  } else if (k === "industry") {
+    setLens("d:other");
+    const byK = {}; D.res.forEach(r => (byK[r.k] = byK[r.k] || []).push(r));
+    html = `<div><div class="eyebrow">INDUSTRY ADVISOR</div><h2>Production +9.3%</h2></div>
+    <p>Manufacturing grew 9.3% and construction 9.8% this turn. Mining fell 5.2%, so the coal and iron tiles had a weak quarter. The map shows the share of each district's workers in industry and services.</p>
+    <div><h4>INDUSTRIAL ZONES</h4>${cityList(c => c.d.includes("industrial"))}</div>
+    <div><h4>STRATEGIC RESOURCES</h4><div class="list">${D.res.map(r => `<button class="li" data-hex="${r.h}"><span class="yi" style="background:${RES[r.k][1]};border:1px solid #f1e9d4"></span><span>${r.n}</span><span class="s">${RES[r.k][0]}</span></button>`).join("")}</div></div>`;
+  } else if (k === "trade") {
+    setLens("terrain");
+    html = `<div><div class="eyebrow">TRADE ADVISOR</div><h2>Exports +15.3%</h2></div>
+    <p>Exports grew 15.3% in real terms this turn while imports grew only 1.6%. These are the harbours that carry it.</p>
+    <div><h4>HARBORS</h4>${cityList(c => c.d.includes("harbor"))}</div>
+    <div><h4>COMMERCIAL HUBS</h4>${cityList(c => c.d.includes("commercial"))}</div>`;
+  } else if (k === "culture") {
+    setLens("terrain");
+    const grp = { unesco: "UNESCO cultural sites", "unesco-n": "UNESCO natural sites", modern: "Modern engineering wonders" };
+    html = `<div><div class="eyebrow">CULTURE ADVISOR</div><h2>${D.wonders.length} Wonders</h2></div>
+    <p>Wonders follow published rules: every UNESCO World Heritage Site in this list, plus modern structures that hold a national or world record.</p>
+    ${Object.entries(grp).map(([g, t]) => `<div><h4>${t.toUpperCase()}</h4><div class="list">${D.wonders.filter(w => w.k === g).sort((a, b) => a.y - b.y).map(w => `<button class="li" data-wonder="${w.n}"><span class="yi" style="background:${g === "modern" ? "#9fd3ff" : g === "unesco-n" ? "#9ce07a" : "#ffd36b"}">★</span><span>${w.n}</span><span class="s">${w.y}</span></button>`).join("")}</div></div>`).join("")}`;
+  } else if (k === "military") {
+    setLens("elev");
+    html = `<div><div class="eyebrow">MILITARY ADVISOR</div><h2>Encampments</h2></div>
+    <p>Army and naval command headquarters. Government consumption, which includes defence, fell 0.9% this turn.</p>
+    <div><h4>COMMANDS</h4>${cityList(c => c.d.includes("encampment"))}</div>`;
+  }
+  P.innerHTML = html; bindPanel();
+  P.querySelectorAll("[data-hex]").forEach(b => b.onclick = () => selectHex(HX[+b.dataset.hex], true));
+}
+
+/* ---------- explorer ---------- */
+const SCOLS = Object.keys(METRICS).concat(["mean_elev", "wonders"]);
+const DCOLS = ["pop", ...Object.keys(DMET).filter(k => k !== "faith")];
+const SLABEL = k => METRICS[k] ? METRICS[k].label : { mean_elev: "Mean elevation (m)", wonders: "Wonders" }[k];
+const DLABEL = k => k === "pop" ? "Citizens 2011" : DMET[k].label;
+const DF = (k, v) => v == null ? "—" : k === "pop" ? (v / 1e6).toFixed(2) + " M" : DMET[k].f(v);
+let exMode = "d", ex = { s: { x: "literacy", y: "nsdp_pc", sort: "gsdp_bn", desc: true }, d: { x: "lit", y: "other", sort: "pop", desc: true } }, exQ = "";
+function fillAxes() {
+  const cols = exMode === "s" ? SCOLS : DCOLS, lab = exMode === "s" ? SLABEL : DLABEL;
+  ["#ex-x", "#ex-y"].forEach((id, j) => { const sl = $(id); sl.innerHTML = cols.map(k => `<option value="${k}">${lab(k)}</option>`).join(""); sl.value = j ? ex[exMode].y : ex[exMode].x;
+    sl.onchange = () => { ex[exMode][j ? "y" : "x"] = sl.value; renderExplorer(); }; });
+}
+$("#ex-mode").onchange = e => { exMode = e.target.value; fillAxes(); renderExplorer(); };
+$("#ex-q").oninput = e => { exQ = e.target.value.trim().toLowerCase(); renderExplorer(); };
+$("#ex-close").onclick = () => { $("#explorer").hidden = true; advBar.querySelectorAll(".adv").forEach(b => b.setAttribute("aria-pressed", false)); };
+function openExplorer() { $("#explorer").hidden = false; fillAxes(); renderExplorer(); }
+const cellF = (k, v) => v == null ? "—" : METRICS[k] ? METRICS[k].f(v) : Math.round(v).toLocaleString("en-IN");
+function focusDistrict(i) {
+  const d = DS[i]; const hs = HX.filter(h => h.d === i); const c0 = d.pt ? llToW(d.pt[0], d.pt[1]) : null;
+  let h = hs.length ? (c0 ? hs.reduce((a, x) => (x.x - c0[0]) ** 2 + (x.y - c0[1]) ** 2 < (a.x - c0[0]) ** 2 + (a.y - c0[1]) ** 2 ? x : a, hs[0]) : hs[0]) : c0 && hexAtWorld(c0[0], c0[1]);
+  if (!h) return;
+  sel = h; selState = h.st; selDist = i; flyTo(h.x, h.y, Math.max(cam.z, 1.8));
+  const c = cityAt.get(h.i); c && h.d === i ? showCity(c) : showHex(h, false, i);
+  $("#panel").classList.remove("min"); draw();
+}
+function renderExplorer() {
+  const o = ex[exMode], isS = exMode === "s";
+  const rowsAll = isS ? ST.map((s, i) => ({ ...s, _i: i, _n: pretty(s.name), _st: "" })) : DS.map((d, i) => ({ ...d, _i: i, _n: d.name, _st: pretty(ST[d.st]?.name || "") }));
+  let rows = rowsAll.filter(r => !exQ || r._n.toLowerCase().includes(exQ) || r._st.toLowerCase().includes(exQ));
+  rows.sort((a, b) => { if (o.sort === "_n" || o.sort === "_st") return o.desc ? b[o.sort].localeCompare(a[o.sort]) : a[o.sort].localeCompare(b[o.sort]);
+    const va = a[o.sort] ?? -Infinity, vb = b[o.sort] ?? -Infinity; return o.desc ? vb - va : va - vb; });
+  const cols = isS ? ["_n", ...SCOLS] : ["_n", "_st", ...DCOLS];
+  const lab = k => k === "_n" ? (isS ? "Province" : "District") : k === "_st" ? "Province" : isS ? SLABEL(k) : DLABEL(k);
+  const val = (r, k) => k === "_n" || k === "_st" ? r[k] : isS ? cellF(k, r[k]) : DF(k, r[k]);
+  const selI = isS ? selState : selDist;
+  $("#ex-table").innerHTML = `<thead><tr>${cols.map(k => `<th data-k="${k}">${lab(k)}${o.sort === k ? (o.desc ? " ▾" : " ▴") : ""}</th>`).join("")}</tr></thead>
+  <tbody>${rows.map(r => `<tr data-i="${r._i}" class="${selI === r._i ? "sel" : ""}">${cols.map(k => `<td>${val(r, k)}</td>`).join("")}</tr>`).join("")}</tbody>`;
+  $("#ex-table").querySelectorAll("th").forEach(th => th.onclick = () => { const k = th.dataset.k; o.desc = o.sort === k ? !o.desc : true; o.sort = k; renderExplorer(); });
+  const pick = i => { isS ? focusState(i) : focusDistrict(i); renderExplorer(); };
+  $("#ex-table").querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => pick(+tr.dataset.i));
+  // scatter
+  const svg = $("#ex-svg"); const bw = svg.clientWidth || 400, bh = svg.clientHeight || 300; svg.setAttribute("viewBox", `0 0 ${bw} ${bh}`);
+  const pts = rows.filter(r => r[o.x] != null && r[o.y] != null);
+  if (pts.length < 2) { svg.innerHTML = ""; $("#ex-r").textContent = "Not enough rows to plot."; return; }
+  const ml = 58, mr = 14, mt = 12, mb = 38;
+  const xs = pts.map(r => r[o.x]), ys = pts.map(r => r[o.y]);
+  const nice = (lo, hi) => { const p = (hi - lo) * 0.06 || 1; return [lo - p, hi + p]; };
+  const [x0, x1] = nice(Math.min(...xs), Math.max(...xs)), [y0, y1] = nice(Math.min(...ys), Math.max(...ys));
+  const sx = v => ml + (v - x0) / (x1 - x0) * (bw - ml - mr), sy = v => bh - mb - (v - y0) / (y1 - y0) * (bh - mt - mb);
+  const ticks = (a, b, n = 4) => [...Array(n + 1)].map((_, i) => a + (b - a) * i / n);
+  const tf = (k, v) => isS ? (METRICS[k] ? METRICS[k].f(v) : Math.round(v).toLocaleString("en-IN")) : DF(k, v);
+  const popK = isS ? "pop_2024" : "pop"; const maxPop = Math.max(...pts.map(r => r[popK] || 0));
+  const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+  const rr = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / Math.sqrt(xs.reduce((a, x) => a + (x - mx) ** 2, 0) * ys.reduce((a, y) => a + (y - my) ** 2, 0));
+  $("#ex-r").textContent = `${pts.length} ${isS ? "provinces" : "districts"} · Pearson r = ${rr.toFixed(2)} · bubble size = population${isS ? "" : " · colour = province"}`;
+  const lx = isS ? SLABEL(o.x) : DLABEL(o.x), ly = isS ? SLABEL(o.y) : DLABEL(o.y);
+  const big = isS ? 16 : 9;
+  svg.innerHTML = `
+    ${ticks(x0, x1).map(t => `<line x1="${sx(t)}" x2="${sx(t)}" y1="${mt}" y2="${bh - mb}" stroke="rgba(255,255,255,.07)"/><text x="${sx(t)}" y="${bh - mb + 15}" fill="#a3b4b6" font-size="10.5" text-anchor="middle" font-family="IBM Plex Mono, monospace">${tf(o.x, t)}</text>`).join("")}
+    ${ticks(y0, y1).map(t => `<line x1="${ml}" x2="${bw - mr}" y1="${sy(t)}" y2="${sy(t)}" stroke="rgba(255,255,255,.07)"/><text x="${ml - 6}" y="${sy(t) + 3}" fill="#a3b4b6" font-size="10.5" text-anchor="end" font-family="IBM Plex Mono, monospace">${tf(o.y, t)}</text>`).join("")}
+    <text x="${(ml + bw - mr) / 2}" y="${bh - 6}" fill="#caa553" font-size="12" text-anchor="middle">${lx}</text>
+    <text x="12" y="${(mt + bh - mb) / 2}" fill="#caa553" font-size="12" text-anchor="middle" transform="rotate(-90 12 ${(mt + bh - mb) / 2})">${ly}</text>
+    ${[...pts].sort((a, b) => (b[popK] || 0) - (a[popK] || 0)).map(r => { const i = r._i; const rad = 2 + big * Math.sqrt((r[popK] || 0) / maxPop); const on = selI === i;
+      const col = isS ? stColor[i] : stColor[r.st] || "#888";
+      const showLab = on || (isS ? rad > 7 : rad > 9.6);
+      return `<g data-i="${i}" style="cursor:pointer"><circle cx="${sx(r[o.x])}" cy="${sy(r[o.y])}" r="${rad}" fill="${col}" fill-opacity="${on ? .95 : isS ? .6 : .5}" stroke="${on ? "#ec9a3c" : "#0f212c"}" stroke-width="${on ? 2.5 : .7}"/>${showLab ? `<text x="${sx(r[o.x]) + rad + 3}" y="${sy(r[o.y]) + 4}" fill="#f1e9d4" font-size="11">${r._n}</text>` : ""}<title>${r._n}${r._st ? ", " + r._st : ""}: ${tf(o.x, r[o.x])}, ${tf(o.y, r[o.y])}</title></g>`; }).join("")}`;
+  svg.querySelectorAll("g[data-i]").forEach(g => g.onclick = () => pick(+g.dataset.i));
+}
+
+/* ---------- boot ---------- */
+new ResizeObserver(() => { const first = !W; resize(); if (first) { fitIndia(); draw(); } else if ($("#explorer").hidden === false) renderExplorer(); }).observe(cv);
+computeLens(); showReport();
+if (matchMedia("(max-width: 900px)").matches) $("#panel").classList.add("min");
+$("#panel").addEventListener("click", e => { if ($("#panel").classList.contains("min")) $("#panel").classList.remove("min"); });
+document.fonts && document.fonts.ready.then(draw);
+})();
+</script>
