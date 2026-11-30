@@ -128,7 +128,11 @@ p { margin: 0; line-height: 1.45; }
   #lenses { flex-direction: row; top: auto; bottom: 58px; left: 0; right: 0; max-height: none; border-radius: 0; border-left: 0; border-right: 0; overflow-x: auto;
     padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
   #lenses h3 { display: none; }
-  #legend { display: none; }
+  #legend { top: 92px; bottom: auto; left: max(8px, env(safe-area-inset-left, 0px)); max-width: min(240px, 60vw); padding: 6px 8px; cursor: pointer; }
+  #legend:not(.open) > :not(.t) { display: none; }
+  #legend .t { margin: 0; }
+  #legend .t::after { content: " ▸"; }
+  #legend.open .t::after { content: " ▾"; }
   .yield small { display: none; }
   #panel .inner > * { min-width: 0; overflow-wrap: anywhere; }
   #panel.min { overflow: hidden; }
@@ -316,11 +320,11 @@ function metricRange(k) {
 function computeLens() {
   if (lens === "terrain") {
     hexFill = HX.map(h => shade(TER_INFO[h.t][1], 0.92 + 0.16 * ((h.q * 7 + h.r * 13) % 5) / 5));
-    legendHTML = `<div class="t">TERRAIN</div><div class="sw">${Object.entries(TER_INFO).map(([k, [n, c]]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div><div class="src">From real elevation (SRTM 90 m via OpenTopoData; Copernicus DEM via Open-Meteo for part of the grid) plus biome rules.</div>`;
+    legendHTML = `<div class="t">TERRAIN</div><div class="sw">${Object.entries(TER_INFO).map(([k, [n, c]]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div><div class="src">From real elevation (SRTM 90 m via OpenTopoData; about 18% of tiles cached from an earlier Copernicus DEM pull via Open-Meteo) plus biome rules.</div>`;
   } else if (lens === "elev") {
     const EL = ["#1f6f4a", "#6fa35a", "#d9cf7a", "#b98a52", "#8a6a55", "#d8d8d8", "#ffffff"];
     hexFill = HX.map(h => lerpRamp(EL, Math.log1p(Math.max(0, h.elev)) / Math.log1p(6500)));
-    legendHTML = `<div class="t">ELEVATION</div><div class="bar" style="background:linear-gradient(90deg,${EL.join(",")})"></div><div class="ends"><span>0 m</span><span>100</span><span>1,000</span><span>6,500 m</span></div><div class="src">Sampled at each hex centre (30 km hexes).</div>`;
+    legendHTML = `<div class="t">ELEVATION</div><div class="bar" style="background:linear-gradient(90deg,${EL.join(",")})"></div><div class="ends"><span>0 m</span><span>100</span><span>1,000</span><span>6,500 m</span></div><div class="src">Sampled at each hex centre (${Math.round(S * SQ3)} km hexes).</div>`;
   } else if (lens === "dist") {
     hexFill = HX.map(h => h.d >= 0 ? dColor[h.d] : "#3a4448");
     legendHTML = `<div class="t">DISTRICTS</div><div class="src">${DS.length} districts from Census 2011, each with its own colour. Tiny city districts share hexes with neighbours (20 km hexes).</div>`;
@@ -778,6 +782,7 @@ function renderExplorer() {
 new ResizeObserver(() => { const first = !W; resize(); if (first) { fitIndia(); draw(); } else if ($("#explorer").hidden === false) renderExplorer(); }).observe(cv);
 computeLens(); showReport();
 if (matchMedia("(max-width: 900px)").matches) $("#panel").classList.add("min");
+$("#legend").addEventListener("click", () => $("#legend").classList.toggle("open"));
 $("#panel").addEventListener("click", e => { if ($("#panel").classList.contains("min")) $("#panel").classList.remove("min"); });
 document.fonts && document.fonts.ready.then(draw);
 })();

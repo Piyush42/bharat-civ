@@ -72,7 +72,9 @@ for i, n in enumerate(names):
             hexes.append({"q": qq, "r": rr, "lon": round(lon, 3), "lat": round(lat, 3), "st": n})
         print("forced", n, file=sys.stderr)
 
-# elevation from Open-Meteo (Copernicus DEM 90 m), cached
+# elevation from OpenTopoData (SRTM 90 m), cached in raw/elev_cache.json.
+# The committed cache also holds points fetched earlier from Open-Meteo (Copernicus DEM 90 m);
+# a rebuild from an empty cache uses SRTM only.
 cache_f = os.path.join(RAW, "elev_cache.json")
 cache = json.load(open(cache_f)) if os.path.exists(cache_f) else {}
 todo = [h for h in hexes if f'{h["lat"]},{h["lon"]}' not in cache]
