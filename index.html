@@ -354,14 +354,14 @@ LGROUPS.forEach(([g, items]) => { const h = document.createElement("h3"); h.text
 const RAMP = ["#22324a", "#2d5c74", "#2f8a8a", "#5fae6a", "#b9c95a", "#f0c24a", "#ec8a3c"];
 const DIVR = ["#b84c3e", "#e0a070", "#e8dcc0", "#7cc07f", "#2f8a5a"];
 function lerpRamp(ramp, t) {
-  t = Math.max(0, Math.min(1, t)); const p = t * (ramp.length - 1), i = Math.floor(p), f = p - i;
+  t = Math.round(Math.max(0, Math.min(1, t)) * 48) / 48; const p = t * (ramp.length - 1), i = Math.floor(p), f = p - i;
   const a = hex2rgb(ramp[i]), b = hex2rgb(ramp[Math.min(i + 1, ramp.length - 1)]);
   return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * f)).join(",")})`;
 }
 function hex2rgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 function shade(hex, k) { const [r, g, b] = hex2rgb(hex); const f = v => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(r)},${f(g)},${f(b)})`; }
 
-let hexFill = [], legendHTML = "";
+let hexFill = [], fillGroups = [], legendHTML = "";
 function metricRange(k) {
   const vs = ST.map(s => s[k]).filter(v => v != null); let lo = Math.min(...vs), hi = Math.max(...vs);
   return [lo, hi];
@@ -378,7 +378,7 @@ function computeLens() {
     hexFill = HX.map(h => h.d >= 0 ? dColor[h.d] : "#3a4448");
     legendHTML = `<div class="t">DISTRICTS</div><div class="src">${DS.length} districts from Census 2011, each with its own colour. Tiny city districts share hexes with neighbours (20 km hexes).</div>`;
   } else if (lens === "d:faith") {
-    hexFill = HX.map(h => { const d = DS[h.d]; if (!d) return "#3a4448"; const [r, g, b] = hex2rgb(FAITH[d.faith]); const k = 0.45 + 0.55 * Math.min(1, Math.max(0, (d.faith_share - 40) / 55));
+    hexFill = HX.map(h => { const d = DS[h.d]; if (!d) return "#3a4448"; const [r, g, b] = hex2rgb(FAITH[d.faith]); const k = 0.45 + 0.55 * Math.round(Math.min(1, Math.max(0, (d.faith_share - 40) / 55)) * 12) / 12;
       return `rgb(${Math.round(30 + (r - 30) * k)},${Math.round(40 + (g - 40) * k)},${Math.round(45 + (b - 45) * k)})`; });
     legendHTML = `<div class="t">FAITH</div><div class="sw">${Object.entries(FAITH).map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join("")}</div><div class="src">Largest religion in each district; darker = smaller majority. Census 2011.</div>`;
   } else if (lens.startsWith("d:")) {
@@ -402,6 +402,7 @@ function computeLens() {
     legendHTML = `<div class="t">${m.label.toUpperCase()}</div><div class="bar" style="background:linear-gradient(90deg,${ramp.join(",")})"></div><div class="ends"><span>${m.f(lo)}</span><span>${m.f(hi)}</span></div><div class="src">${m.src}${m.div ? ". Centre of the scale = 14.5%" : ""}. Grey = no data.</div>`;
   }
   $("#legend").innerHTML = legendHTML;
+  const g = new Map(); HX.forEach(h => { const c = hexFill[h.i]; (g.get(c) || g.set(c, []).get(c)).push(h); }); fillGroups = [...g];
 }
 function setLens(k) { lens = k; lensBox.querySelectorAll(".lens").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === k)); computeLens(); draw(); }
 
@@ -431,7 +432,8 @@ function hexAtWorld(x, y) {
 }
 
 /* ---------- drawing ---------- */
-let sel = null, selState = null, selDist = null, hoverHex = null, dirty = false;
+let sel = null, selState = null, selDist = null, hoverHex = null, dirty = false, selOutline = { d: null, segs: [] };
+const _dHex = new Map(); const dHexOf = i => { if (!_dHex.size) HX.forEach(h => { if (h.d >= 0) (_dHex.get(h.d) || _dHex.set(h.d, []).get(h.d)).push(h); }); return _dHex.get(i) || []; };
 function draw() { if (!dirty) { dirty = true; requestAnimationFrame(render); setTimeout(() => dirty && render(), 60); } }
 function render() {
   dirty = false; if (!W) return;
@@ -451,10 +453,10 @@ function render() {
   }
   // land
   const gap = L > 9 ? 0.94 : 1.04;
-  for (const h of HX) {
-    if (h.x < wx0 || h.x > wx1 || h.y < wy0 || h.y > wy1) continue;
-    const [sx, sy] = toS(h.x, h.y);
-    ctx.beginPath(); hexPath(sx, sy, sz * gap); ctx.fillStyle = hexFill[h.i]; ctx.fill();
+  for (const [col, hs] of fillGroups) {
+    ctx.beginPath(); let any = false;
+    for (const h of hs) { if (h.x < wx0 || h.x > wx1 || h.y < wy0 || h.y > wy1) continue; hexPath((h.x - cam.x) * z + W / 2, (h.y - cam.y) * z + Hh / 2, sz * gap); any = true; }
+    if (any) { ctx.fillStyle = col; ctx.fill(); }
   }
   // selected state dim others
   if (selState != null) {
@@ -489,9 +491,10 @@ function render() {
     ctx.stroke();
   }
   if (selDist != null) {
+    if (selOutline.d !== selDist) { const segs = []; for (const h of dHexOf(selDist)) NB.forEach(([dq, dr], e) => { const n = byKey.get(key(h.q + dq, h.r + dr)); if (n && n.d === selDist) return;
+      const a = CORNER[e], b = CORNER[(e + 1) % 6]; segs.push([h.x + a[0], h.y + a[1], h.x + b[0], h.y + b[1]]); }); selOutline = { d: selDist, segs }; }
     ctx.strokeStyle = "#fff3c4"; ctx.lineWidth = 2.5; ctx.beginPath();
-    for (const h of HX) { if (h.d !== selDist) continue; NB.forEach(([dq, dr], e) => { const n = byKey.get(key(h.q + dq, h.r + dr)); if (n && n.d === selDist) return;
-      const a = CORNER[e], b = CORNER[(e + 1) % 6]; const [p, q] = toS(h.x + a[0], h.y + a[1]), [r2, t] = toS(h.x + b[0], h.y + b[1]); ctx.moveTo(p, q); ctx.lineTo(r2, t); }); }
+    for (const s of selOutline.segs) { const [p, q] = toS(s[0], s[1]), [r2, t] = toS(s[2], s[3]); ctx.moveTo(p, q); ctx.lineTo(r2, t); }
     ctx.stroke();
   }
   // hover / selection
@@ -524,7 +527,9 @@ function render() {
     cityBanner(c, sx, sy, sz);
   }
 }
-function hexPath(sx, sy, r) { for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 30); const x = sx + Math.cos(a) * r, y = sy + Math.sin(a) * r; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.closePath(); }
+const UC = [...Array(6)].map((_, i) => { const a = Math.PI / 180 * (60 * i - 30); return [Math.cos(a), Math.sin(a)]; });
+// no closePath(): in Chrome it gets slower as the path grows, so a path of thousands of hexes became quadratic
+function hexPath(sx, sy, r) { const x0 = sx + UC[0][0] * r, y0 = sy + UC[0][1] * r; ctx.moveTo(x0, y0); for (let i = 1; i < 6; i++) ctx.lineTo(sx + UC[i][0] * r, sy + UC[i][1] * r); ctx.lineTo(x0, y0); }
 function outlineText(t, x, y, w = 3) { ctx.lineWidth = w; ctx.strokeStyle = "rgba(8,18,24,.85)"; ctx.lineJoin = "round"; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); }
 function star(x, y, r, col) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = "#1a1a1a"; ctx.stroke(); }
 function cityNear(c) { return false; }
