@@ -57,7 +57,7 @@ button:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 
 #legend .src { color: var(--muted); font-size: 11px; margin-top: 4px; }
 
 /* side panel */
-#panel { position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); top: 62px; bottom: 64px; width: 360px; z-index: 4;
+#panel { position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); top: 62px; bottom: 214px; width: 360px; z-index: 4;
   background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: auto; overscroll-behavior: contain; }
 #panel .inner { padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 14px; }
 .eyebrow { font-family: var(--display); font-size: 11px; letter-spacing: .16em; color: var(--brass); }
@@ -118,6 +118,40 @@ p { margin: 0; line-height: 1.45; }
 #explorer svg { width: 100%; flex: 1; min-height: 240px; }
 #explorer .r { color: var(--muted); font-size: 12.5px; padding: 0 6px 4px; }
 
+/* fun fact card */
+#fact { position: absolute; right: max(10px, env(safe-area-inset-right, 0px)); bottom: 72px; width: 360px; z-index: 5; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 12px;
+  background: linear-gradient(150deg, #173445, #0f212c 70%); border: 1px solid var(--brass); border-radius: 8px; padding: 12px 14px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  transform-origin: 100% 100%; animation: factIn .55s cubic-bezier(.2, 1.4, .4, 1) both; overflow: visible; }
+#fact.swap { animation: factWiggle .5s ease both; }
+@keyframes factIn { from { transform: translateY(24px) scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes factWiggle { 0% { transform: none; } 30% { transform: rotate(-1.2deg) scale(1.015); } 60% { transform: rotate(.8deg); } 100% { transform: none; } }
+#fact .medal { grid-row: 1 / span 3; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; position: relative;
+  background: radial-gradient(circle at 35% 30%, #f6d98a, #caa553 45%, #7d6330); color: #10202b; font-family: var(--display); font-weight: 700; font-size: 24px;
+  box-shadow: inset 0 0 0 3px rgba(16, 32, 43, .35), 0 0 0 2px var(--brass-dim); }
+#fact .medal.flip { animation: coin .7s cubic-bezier(.3, .7, .4, 1); }
+@keyframes coin { 0% { transform: rotateY(0) translateY(0); } 40% { transform: rotateY(360deg) translateY(-10px); } 100% { transform: rotateY(720deg) translateY(0); } }
+#fact .eb { font-family: var(--display); font-size: 10.5px; letter-spacing: .14em; color: var(--brass); padding-right: 52px; min-width: 0; overflow-wrap: anywhere; }
+#fact .txt { font-size: 15px; line-height: 1.38; min-height: 3.9em; min-width: 0; }
+#fact .txt .cur { display: inline-block; width: 7px; height: 1em; background: var(--saffron); vertical-align: -2px; margin-left: 1px; animation: blink .8s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+#fact .meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#fact .bar { flex: 1; height: 3px; background: rgba(255, 255, 255, .08); border-radius: 2px; overflow: hidden; }
+#fact .bar i { display: block; height: 100%; width: 100%; background: var(--saffron); transform-origin: 0 50%; }
+#fact .bar i.run { animation: drain var(--dur, 14s) linear forwards; }
+#fact:hover .bar i.run { animation-play-state: paused; }
+@keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+#fact .cnt { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+#fact .btns { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+#fact .btns button { width: 26px; height: 26px; border-radius: 4px; border: 1px solid var(--line); background: rgba(255, 255, 255, .03); color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; }
+#fact .btns button:hover { color: var(--ink); border-color: var(--brass); }
+#fact .spark { position: absolute; left: 38px; top: 38px; width: 9px; height: 9px; pointer-events: none; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  animation: spark .9s cubic-bezier(.2, .8, .3, 1) forwards; }
+@keyframes spark { from { transform: translate(0, 0) scale(1) rotate(0); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(.3) rotate(var(--rot)); opacity: 0; } }
+#factPip { position: absolute; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 72px; z-index: 5; width: 46px; height: 46px; border-radius: 50%; border: 0; cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #f6d98a, #caa553 45%, #7d6330); color: #10202b; font-family: var(--display); font-weight: 700; font-size: 20px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .45), 0 0 0 2px var(--brass-dim); animation: pip 2.4s ease-in-out infinite; }
+@keyframes pip { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+#app.fact-min #panel { bottom: 128px; }
 #tip { position: absolute; pointer-events: none; z-index: 8; background: var(--panel-solid); border: 1px solid var(--brass-dim); border-radius: 4px; padding: 5px 8px; font-size: 13px; max-width: 240px; }
 #loading { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); color: var(--brass); letter-spacing: .1em; }
 
@@ -144,8 +178,15 @@ p { margin: 0; line-height: 1.45; }
   #explorer .body { grid-template-columns: 1fr; grid-template-rows: auto auto; overflow: auto; }
   #explorer .tbl { border-right: 0; max-height: 50vh; }
   #hint { display: none; }
+  #fact { bottom: 176px; right: max(8px, env(safe-area-inset-right, 0px)); width: min(340px, calc(100% - 16px)); grid-template-columns: 40px minmax(0, 1fr); padding: 10px 12px 12px; }
+  #fact .medal { width: 40px; height: 40px; font-size: 18px; }
+  #fact .spark { left: 28px; top: 28px; }
+  #fact .txt { font-size: 14px; min-height: 0; }
+  #factPip { bottom: 176px; }
+  #app:has(#panel:not(.min)) #fact, #app:has(#panel:not(.min)) #factPip { display: none; }
+  #app.fact-min #panel { bottom: 104px; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } #fact, #fact .medal, #factPip, #fact .spark { animation: none !important; } #fact .spark { display: none; } }
 </style>
 
 <div id="app">
@@ -184,6 +225,14 @@ p { margin: 0; line-height: 1.45; }
   <div id="advisors" role="toolbar" aria-label="Advisors">
     <span class="lbl">ADVISORS</span>
   </div>
+  <section id="fact" aria-live="polite" aria-label="Did you know">
+    <div class="medal" aria-hidden="true">?</div>
+    <div class="eb" id="fact-eb">DID YOU KNOW · INDIA</div>
+    <div class="txt" id="fact-txt"></div>
+    <div class="meta"><span class="bar"><i id="fact-bar"></i></span><span class="cnt" id="fact-cnt"></span></div>
+    <div class="btns"><button id="fact-next" title="Another fact" aria-label="Another fact">↻</button><button id="fact-hide" title="Hide" aria-label="Hide facts">×</button></div>
+  </section>
+  <button id="factPip" hidden aria-label="Show a fun fact" title="Did you know?">?</button>
   <div id="tip" hidden></div>
 </div>
 
@@ -778,9 +827,125 @@ function renderExplorer() {
   svg.querySelectorAll("g[data-i]").forEach(g => g.onclick = () => pick(+g.dataset.i));
 }
 
+/* ---------- fun facts ---------- */
+const COUNTRIES = [["Iceland", .32], ["Malta", .42], ["Luxembourg", .52], ["Bhutan", .72], ["Fiji", .86], ["Cyprus", 1.1], ["Estonia", 1.3], ["Latvia", 2.05], ["Slovenia", 2.05],
+  ["Jamaica", 2.7], ["Mongolia", 2.8], ["Lithuania", 3.0], ["Uruguay", 3.4], ["Croatia", 4.3], ["New Zealand", 4.4], ["Ireland", 4.6], ["Norway", 5.0], ["Singapore", 5.2],
+  ["Denmark", 5.6], ["Israel", 7.8], ["Switzerland", 7.9], ["Austria", 8.4], ["Sweden", 9.4], ["Portugal", 10.6]];          // 2011 populations, millions
+const COUNTRIES_NOW = [["Iceland", .39], ["Bhutan", .79], ["Singapore", 6.0], ["Norway", 5.5], ["New Zealand", 5.2], ["Ireland", 5.3], ["Switzerland", 9.0], ["Sweden", 10.6],
+  ["Portugal", 10.4], ["Netherlands", 18], ["Sri Lanka", 22], ["Australia", 27], ["Nepal", 30], ["Saudi Arabia", 34], ["Poland", 37], ["Canada", 41], ["Argentina", 46], ["Spain", 48],
+  ["South Korea", 52], ["Kenya", 56], ["Italy", 59], ["the UK", 69], ["Thailand", 71], ["Germany", 84], ["Turkey", 87], ["Vietnam", 100], ["Japan", 124], ["Mexico", 130],
+  ["Russia", 144], ["Bangladesh", 173], ["Brazil", 212]];                                                             // ~2024, millions
+const biggerThan = (m, list) => { let best = null; for (const [n, p] of list) if (m >= p * 1.08 && (!best || p > best[1])) best = [n, p]; return best; };
+const ord = n => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
+const DLIST = Object.keys(DMET).filter(k => k !== "faith");
+const DRANK = Object.fromEntries(DLIST.map(k => { const vs = DS.map((d, i) => [d[k], i]).filter(x => x[0] != null).sort((a, b) => b[0] - a[0]); const r = new Map(); vs.forEach(([, i], j) => r.set(i, j + 1)); return [k, { r, n: vs.length, med: vs[Math.floor(vs.length / 2)][0] }]; }));
+const PHRASE = { dens: "population density", lit: "literacy", flit: "female literacy", grad: "share of graduates", urban_hh: "urban share", farm: "share of workers on farms",
+  other: "share of workers in industry and services", hhind: "share of artisans", fwpr: "share of women in work", elec: "share of homes with electricity", lpg: "share of homes cooking with gas",
+  latrine: "share of homes with a toilet", tap: "share of homes with tap water", phone: "share of homes with a phone", twowheeler: "two-wheeler ownership", car: "car ownership",
+  computer: "share of homes with a computer", internet: "share of homes with internet", st: "tribal share", sc: "Dalit share", sex_ratio: "women per 1,000 men", young: "share of people under 30" };
+const dHex = DS.map(() => []); HX.forEach(h => { if (h.d >= 0) dHex[h.d].push(h); });
+const faithCount = {}; DS.forEach(d => faithCount[d.faith] = (faithCount[d.faith] || 0) + 1);
+const oneInTxt = v => { const n = 100 / v; return n < 1.5 ? null : `1 in ${n < 10 ? n.toFixed(n < 3 ? 1 : 0) : Math.round(n)}`; };
+
+function districtFacts(i) {
+  const d = DS[i], st = ST[d.st], out = []; const sn = pretty(st?.name || d.census_state);
+  const peers = DS.map((x, j) => [x, j]).filter(([x]) => x.st === d.st); let inState = 0;
+  for (const k of DLIST) {
+    const v = d[k]; if (v == null) continue; const { r, n, med } = DRANK[k]; const rk = r.get(i); const m = DMET[k];
+    const natv = NAT[k] != null ? `India: ${m.f(NAT[k])}` : `the typical district: ${m.f(med)}`;
+    if (rk <= 10) out.push([12 - rk, `${d.name} ranks ${ord(rk)} of ${n} districts for ${PHRASE[k]}: ${m.f(v)} (${natv}).`]);
+    else if (rk > n - 8) out.push([10 - (n - rk), `${d.name} has the ${ord(n - rk + 1) === "1st" ? "" : ord(n - rk + 1) + " "}lowest ${PHRASE[k]} of all ${n} districts: ${m.f(v)} (${natv}).`]);
+    if (peers.length >= 5 && inState < 2) { const best = peers.filter(([x]) => x[k] != null).sort((a, b) => b[0][k] - a[0][k]);
+      if (best[0][1] === i && rk > 10 && ["lit", "flit", "grad", "urban_hh", "computer", "internet", "car", "dens", "other", "elec", "tap"].includes(k) && ++inState) out.push([5, `Of ${sn}'s ${best.length} districts in 2011, ${d.name} had the highest ${PHRASE[k]}: ${m.f(v)}.`]); }
+  }
+  if (d.faith !== "Hindu") out.push([7, `${d.name} is one of only ${faithCount[d.faith]} ${d.faith}-majority districts in India: ${fmt(d.faith_share)}% of its people (Census 2011).`]);
+  if (d.sex_ratio > 1000) out.push([5, `${d.name} had more women than men in 2011: ${d.sex_ratio.toLocaleString("en-IN")} women for every 1,000 men (India: 943).`]);
+  if (d.car) { const t = oneInTxt(d.car); if (t && d.car > 6) out.push([4, `${t} households in ${d.name} owned a car in 2011. Across India it was 1 in ${Math.round(100 / NAT.car)}.`]); }
+  if (d.internet > 6) out.push([5, `${oneInTxt(d.internet)} households in ${d.name} had internet in 2011, years before cheap 4G. Across India it was 1 in ${Math.round(100 / NAT.internet)}.`]);
+  const c = biggerThan(d.pop / 1e6, COUNTRIES); if (c && d.pop > 1.5e6) out.push([4, `In 2011 ${d.name} had ${(d.pop / 1e6).toFixed(1)} million people, more than all of ${c[0]}.`]);
+  if (d.st >= 0 && d.st != null) { const hs = dHex[i]; if (hs.length) { const top = hs.reduce((a, h) => h.elev > a.elev ? h : a, hs[0]); if (top.elev > 2500) out.push([4, `${d.name}'s highest tile on this map sits at ${Math.round(top.elev).toLocaleString("en-IN")} m above sea level.`]); } }
+  dHex[i].forEach(h => { (wonderAt.get(h.i) || []).forEach(w => out.push([8, `${d.name} is home to ${w.n}: ${w.note.replace(/\.$/, "")} (${w.rule}, ${w.y}).`]));
+    (resAt.get(h.i) || []).forEach(r => out.push([6, `${d.name} sits on a strategic resource, ${RES[r.k][0].toLowerCase()} (${r.n}): ${r.note}`]));
+    const ct = cityAt.get(h.i); if (ct) out.push([3, `${ct.n}, “${ct.nick}”: ${ct.note}`]); });
+  if (!out.length) out.push([1, `${d.name} had ${(d.pop / 1e6).toFixed(2)} million people in 2011. ${oneInTxt(d.farm) ? oneInTxt(d.farm) + " workers farmed" : ""} (India: 1 in ${Math.round(100 / NAT.farm)}).`]);
+  return out;
+}
+function stateFacts(i) {
+  const s = ST[i], n = pretty(s.name), out = []; const withG = ST.filter(x => x.gsdp_bn).sort((a, b) => b.gsdp_bn - a.gsdp_bn);
+  const gr = withG.indexOf(s) + 1; if (gr) out.push([8, `${n} has the ${gr === 1 ? "largest" : ord(gr) + " largest"} state economy in India: ₹${fmt(s.gsdp_bn / 100, 1)} lakh crore in 2022-23.`]);
+  const c = biggerThan((s.pop_2024 || 0) / 1e6, COUNTRIES_NOW); if (c) out.push([9, `${n} has about ${(s.pop_2024 / 1e6).toFixed(0)} million people, more than ${c[0]} (${c[1]} million).`]);
+  const pcs = ST.filter(x => x.nsdp_pc).sort((a, b) => b.nsdp_pc - a.nsdp_pc); const pr = pcs.indexOf(s) + 1;
+  if (pr) { const ratio = s.nsdp_pc / pcs[pcs.length - 1].nsdp_pc; out.push([6, `The average person in ${n} earns ${ratio.toFixed(1)}× as much as the average person in ${pretty(pcs[pcs.length - 1].name)}, the poorest province by per-capita income (rank ${pr} of ${pcs.length}).`]); }
+  const ds = DS.map((d, j) => [d, j]).filter(([d]) => d.st === i);
+  if (ds.length > 1) { const big = ds.reduce((a, b) => b[0].pop > a[0].pop ? b : a); const lit = ds.reduce((a, b) => (b[0].lit || 0) > (a[0].lit || 0) ? b : a);
+    out.push([6, `${n} had ${ds.length} districts in 2011. The biggest was ${big[0].name} with ${(big[0].pop / 1e6).toFixed(1)} million people, and the most literate was ${lit[0].name}.`]); }
+  const hs = HX.filter(h => h.st === i); const top = hs.reduce((a, h) => h.elev > a.elev ? h : a, hs[0]);
+  if (top && top.elev > 1500) out.push([5, `${n}'s highest tile on this map sits at ${Math.round(top.elev).toLocaleString("en-IN")} m.`]);
+  const ws = D.wonders.filter(w => HX[w.h].st === i); if (ws.length) out.push([7, ws.length === 1 ? `${n} holds one of the ${D.wonders.length} wonders on this map: ${ws[0].n}.` : `${n} holds ${ws.length} of the ${D.wonders.length} wonders on this map, including ${ws.slice(0, 3).map(w => w.n).join(", ")}.`]);
+  if (s.literacy) { const ls = ST.filter(x => x.literacy).sort((a, b) => b.literacy - a.literacy), lr = ls.indexOf(s) + 1; if (lr <= 3 || lr > ls.length - 3) out.push([6, `${n} ranks ${ord(lr)} of ${ls.length} provinces for literacy: ${fmt(s.literacy)}% (Census 2011).`]); }
+  if (s.gsdp_growth) { const g = ST.filter(x => x.gsdp_growth).sort((a, b) => b.gsdp_growth - a.gsdp_growth).indexOf(s) + 1; if (g <= 5) out.push([5, `${n}'s economy grew ${fmt(s.gsdp_growth)}% in nominal terms in 2022-23, the ${ord(g)} fastest among the provinces.`]); }
+  return out;
+}
+function indiaFacts() {
+  const top = HX.reduce((a, h) => h.elev > a.elev ? h : a, HX[0]); const big = DS.reduce((a, d) => d.pop > a.pop ? d : a, DS[0]);
+  const small = DS.reduce((a, d) => d.pop < a.pop ? d : a, DS[0]); const up = ST[stIndex["Uttar Pradesh"]];
+  return [
+    [10, `India's economy grew 7.9% in July–September 2026, faster than the 7.7% that forecasters expected.`],
+    [9, `Financial, real estate, IT and professional services grew 11.8% this quarter, the fastest of any sector.`],
+    [9, `Exports grew 15.3% in real terms this quarter, while imports grew only 1.6%.`],
+    [8, `A weak monsoon held farm output growth to 2.1% this quarter, while manufacturing grew 9.3%.`],
+    [8, `Uttar Pradesh alone has about ${Math.round(up.pop_2024 / 1e6)} million people, more than Brazil.`],
+    [7, `The 2011 census counted ${NAT.pop.toLocaleString("en-IN")} people in 640 districts.`],
+    [7, `In 2011, only 1 in ${Math.round(100 / NAT.internet)} Indian households had internet.`],
+    [7, `In 2011, ${fmt(NAT.farm)}% of India's workers were farmers or farm labourers.`],
+    [6, `${big.name} was India's most populous district in 2011, with ${(big.pop / 1e6).toFixed(1)} million people. ${small.name} had just ${small.pop.toLocaleString("en-IN")}.`],
+    [6, `The highest tile on this map sits at ${Math.round(top.elev).toLocaleString("en-IN")} m, in ${pretty(ST[top.st].name)}.`],
+    [6, `The Chenab Rail Bridge stands 359 m above its river, higher than the Eiffel Tower is tall (330 m).`],
+    [5, `The Statue of Unity is 182 m tall, about twice the height of the Statue of Liberty with its pedestal (93 m).`],
+    [5, `This map has ${HX.length.toLocaleString("en-IN")} tiles of 20 km, each with its own elevation, terrain, state and district.`],
+  ];
+}
+let factCtx = null, factList = [], factIdx = 0, factTimer = null, typeTimer = null, factHidden = false;
+const FACT_MS = 14000, reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function currentCtx() { if (selDist != null && sel) return "d" + selDist; if (selState != null) return "s" + selState; return "india"; }
+function updateFacts(force) {
+  const ctxKey = currentCtx(); if (ctxKey === factCtx && !force) return; factCtx = ctxKey;
+  let list, label;
+  if (ctxKey[0] === "d") { const i = +ctxKey.slice(1); list = districtFacts(i); label = `${DS[i].name.toUpperCase()} DISTRICT`; }
+  else if (ctxKey[0] === "s") { const i = +ctxKey.slice(1); list = stateFacts(i); label = pretty(ST[i].name).toUpperCase(); }
+  else { list = indiaFacts(); label = "INDIA"; }
+  // highest score first, light shuffle among equals
+  factList = list.map(([sc, t]) => [sc + Math.random() * 1.5, t]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+  factList = [...new Set(factList)];
+  $("#fact-eb").textContent = "DID YOU KNOW · " + label; factIdx = 0; showFact(true);
+}
+function showFact(newCtx) {
+  clearTimeout(factTimer); clearInterval(typeTimer);
+  if (factHidden || !factList.length) return;
+  const box = $("#fact"), txt = $("#fact-txt"), t = factList[factIdx % factList.length];
+  $("#fact-cnt").textContent = `${factIdx % factList.length + 1}/${factList.length}`;
+  if (!reduceMotion) {
+    box.classList.remove("swap"); void box.offsetWidth; box.classList.add("swap");
+    const medal = box.querySelector(".medal"); medal.classList.remove("flip"); void medal.offsetWidth; medal.classList.add("flip");
+    box.querySelectorAll(".spark").forEach(e => e.remove());
+    const cols = ["#ec9a3c", "#caa553", "#6fbf73", "#5fa8e8", "#c88be0", "#f6edd2"];
+    for (let k = 0; k < (newCtx ? 12 : 7); k++) { const sp = document.createElement("i"); sp.className = "spark"; const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 46;
+      sp.style.cssText = `--dx:${Math.cos(a) * r}px;--dy:${Math.sin(a) * r - 18}px;--rot:${Math.random() * 360}deg;background:${cols[k % cols.length]};animation-delay:${Math.random() * .12}s`;
+      box.appendChild(sp); setTimeout(() => sp.remove(), 1200); }
+    txt.textContent = ""; let n = 0; const cur = document.createElement("span"); cur.className = "cur";
+    typeTimer = setInterval(() => { n += 2; txt.textContent = t.slice(0, n); txt.appendChild(cur); if (n >= t.length) { clearInterval(typeTimer); txt.textContent = t; } }, 16);
+  } else txt.textContent = t;
+  const bar = $("#fact-bar"); bar.classList.remove("run"); void bar.offsetWidth; bar.style.setProperty("--dur", FACT_MS + "ms"); bar.classList.add("run");
+  bar.onanimationend = () => { factIdx++; showFact(); };
+}
+$("#fact-next").onclick = () => { factIdx++; showFact(); };
+$("#fact-hide").onclick = () => { factHidden = true; clearInterval(typeTimer); $("#fact").hidden = true; $("#factPip").hidden = false; $("#app").classList.add("fact-min"); draw(); };
+$("#factPip").onclick = () => { factHidden = false; $("#fact").hidden = false; $("#factPip").hidden = true; $("#app").classList.remove("fact-min"); const f = $("#fact"); f.style.animation = "none"; void f.offsetWidth; f.style.animation = ""; showFact(true); };
+setInterval(() => updateFacts(), 400);
+
 /* ---------- boot ---------- */
 new ResizeObserver(() => { const first = !W; resize(); if (first) { fitIndia(); draw(); } else if ($("#explorer").hidden === false) renderExplorer(); }).observe(cv);
-computeLens(); showReport();
+computeLens(); showReport(); updateFacts(true);
 if (matchMedia("(max-width: 900px)").matches) $("#panel").classList.add("min");
 $("#legend").addEventListener("click", () => $("#legend").classList.toggle("open"));
 $("#panel").addEventListener("click", e => { if ($("#panel").classList.contains("min")) $("#panel").classList.remove("min"); });

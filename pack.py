@@ -54,6 +54,16 @@ for c in dcodes:
     d["dens"] = round(d["pop"] / area) if area else None
     d["pt"] = geo["dist_pt"].get(str(c))
     districts.append(d)
+CENSUS_ALIAS = {"Jammu And Kashmir": "Jammu & Kashmir", "Nct Of Delhi": "NCT of Delhi", "Arunachal Pradesh": "Arunanchal Pradesh",
+                "Andaman And Nicobar Islands": "Andaman & Nicobar Island", "Dadra And Nagar Haveli": "Dadara & Nagar Havelli", "Daman And Diu": "Daman & Diu",
+                "Orissa": "Odisha", "Pondicherry": "Puducherry"}
+for d in districts:
+    cs = CENSUS_ALIAS.get(d["census_state"], d["census_state"])
+    # census state is authoritative, except 2011 Andhra Pradesh, which is split between today's AP and Telangana
+    if cs in sidx and cs != "Andhra Pradesh":
+        d["st"] = sidx[cs]
+    elif cs not in sidx and cs != "Andhra Pradesh":
+        print("unmatched census state", cs)
 for d in districts:
     if d["st"] is None and d["pt"]:
         # district with no hex: use nearest hex's state
